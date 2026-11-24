@@ -406,6 +406,8 @@
               <div class="cardTitle">📷 CCTV — Tapo</div>
               <div class="cardState" id="cctvState">Loading snapshot…</div>
               <div class="cardSub" id="cctvSub">local MJPEG (:8091) proxied through this origin</div>
+              <div class="small" id="recStatus" style="margin-top:6px; font-weight:700;">Recording status: loading…</div>
+              <div class="small" id="recCough" style="margin-top:4px; font-weight:700;">Cough log: loading…</div>
             </div>
             <span class="dot" id="cctvDot"></span>
           </div>
@@ -846,14 +848,23 @@ async function micRefresh() {
       : (s.socket ? 'ESP connected, no signal' : 'ESP32-S3 not connected');
     sub.textContent = `s3-mic-01 · ${s.rate} Hz · peer ${s.peer || '—'}`;
     // Ingest exposes a single signal-quality figure (nonzero sample % over a
-    // short rolling window), not per-channel levels.
-    const pl = Math.round(s.nonzeroPct || 0);
+    // short rolling window), not per-channel levels. This figure is CACHED
+    // from the last connection — never render it as a live level when the
+    // ESP is offline, or a dead mic shows full-scale bars (seen 2026-11-19
+    // with a stale 100% while the board had been off WiFi for hours).
+    const haveLevel = s.connected && !s.stale;
+    const pl = haveLevel ? Math.round(s.nonzeroPct || 0) : 0;
+    const lvlText = haveLevel ? pl + '%' : '—';
     document.getElementById('micBarL').style.width = pl + '%';
     document.getElementById('micBarR').style.width = pl + '%';
-    document.getElementById('micValL').textContent = pl + '%';
-    document.getElementById('micValR').textContent = pl + '%';
+    document.getElementById('micValL').textContent = lvlText;
+    document.getElementById('micValR').textContent = lvlText;
     if (s.bindError) { err.style.display = 'block'; err.textContent = s.bindError; }
     else if (s.stale) { err.style.display = 'block'; err.textContent = 'TCP socket open but no data arriving (stale).'; }
+    else if (!s.connected) {
+      err.style.display = 'block';
+      err.textContent = 'ESP offline — check board power and PigPulse WiFi association.';
+    }
     else { err.style.display = 'none'; }
     rec.textContent = 'Idle';
     recBtn.disabled = !live;
@@ -1034,6 +1045,39 @@ let cctvLive = false, cctvRecBusy = false;
 const cctvImg = document.getElementById('cctvImg');
 const cctvOff = document.getElementById('cctvOff');
 const CCTV_SNAP_MS = 20000;
+
+async function recStatusPoll() {
+  const el = document.getElementById('recStatus');
+  if (!el) return;
+  try {
+    const s = await fetch('/static/rec-status.json?ts=' + Date.now(), {cache:'no-store'}).then(r => r.json());
+    const mins = s.cctv_age_s == null ? '?' : Math.round(s.cctv_age_s / 60);
+    const ok = s.status === 'OK';
+    el.textContent = ok
+      ? '\u2705 Recording - last segment ' + mins + ' min ago - ' + s.segments + ' clips - ' + s.disk_free_gb + ' GB free'
+      : '\u26a0 ' + s.detail + ' (last segment ' + mins + ' min ago)';
+    el.style.color = ok ? 'var(--green)' : 'var(--amber)';
+    el.title = s.detail || '';
+  } catch (e) {
+    el.textContent = '\u26a0 Recording status unavailable - check pigpulse-cctv-watchdog.timer';
+    el.style.color = 'var(--amber)';
+  }
+  const c = document.getElementById('recCough');
+  if (!c) return;
+  if (s.cough_age_s == null) {
+    c.textContent = 'Cough log: no windows recorded yet';
+    c.style.color = 'var(--amber)';
+  } else {
+    const cm = Math.round(s.cough_age_s / 60);
+    const cok = s.cough_age_s <= 600;
+    c.textContent = cok
+      ? '\u2705 Cough log live - last window ' + cm + ' min ago'
+      : '\u26a0 Cough log stale - last window ' + cm + ' min ago (mic/classifier down)';
+    c.style.color = cok ? 'var(--green)' : 'var(--amber)';
+  }
+}
+setInterval(recStatusPoll, 60000);
+recStatusPoll();
 
 function cctvSetState(ok, text, sub) {
   document.getElementById('cctvDot').className = 'dot' + (ok === null ? '' : ok ? ' ok' : ' bad');

@@ -1,0 +1,11 @@
+[Unit]
+Description=Check CCTV recording liveness every minute for the Pi dashboard
+
+[Timer]
+OnBootSec=120
+OnUnitActiveSec=60
+Persistent=true
+Unit=pigpulse-cctv-watchdog.service
+
+[Install]
+WantedBy=timers.target
