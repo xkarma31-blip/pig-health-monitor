@@ -134,7 +134,7 @@ def get(handler):
             return True
         # Query values cannot alter the fixed host or allowlisted endpoint.
         query = urlencode({k: v[0] for k, v in args.items()
-                           if k in {'ts', 'duration', 'seconds', 'rate'} and len(v[0]) <= 32})
+                           if k in {'ts', 'duration', 'seconds', 'rate', 'snapshot'} and len(v[0]) <= 32})
         proxy(handler, 'thermal', '/' + endpoint + (f'?{query}' if query else ''))
     else:
         return False

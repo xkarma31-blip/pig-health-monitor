@@ -178,7 +178,7 @@ export interface PiFrameCapture {
 
 /** One CCTV snapshot frame (JPEG) with its capture time; null when unavailable. */
 export async function fetchPiFrame(base: string, timeoutMs = 10_000): Promise<PiFrameCapture | null> {
-  const url = isBridgeBase(base) ? `${base}?ep=cctv` : `${base}/cctv`;
+  const url = isBridgeBase(base) ? `${base}?ep=cctv&snapshot=1` : `${base}/cctv?snapshot=1`;
   // A connection that is accepted but never answered (hung proxy, silently
   // dropped Wi-Fi) must not pin the caller's in-flight flag forever — the
   // CCTV poller skips every tick while a fetch is pending, so one hung fetch

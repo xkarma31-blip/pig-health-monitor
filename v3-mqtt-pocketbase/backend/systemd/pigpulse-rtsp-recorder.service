@@ -2,6 +2,8 @@
 Description=PigPulse RTSP 24/7 segment recorder (camera -> Pi disk)
 After=network-online.target
 Wants=network-online.target
+StartLimitBurst=5
+StartLimitIntervalSec=60
 
 [Service]
 Type=simple
@@ -11,6 +13,13 @@ EnvironmentFile=/etc/pigpulse/cctv.env
 ExecStart=/usr/bin/python3 /home/pigpulse/cctv/rtsp_recorder.py
 Restart=always
 RestartSec=5
+# Hardening: recorder writes only to its recs dir; no broader filesystem access.
+ProtectSystem=strict
+ReadWritePaths=/home/pigpulse/cctv
+PrivateTmp=true
+NoNewPrivileges=true
+CapabilityBoundingSet=
+AmbientCapabilities=
 
 [Install]
 WantedBy=multi-user.target
