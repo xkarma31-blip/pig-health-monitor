@@ -1,0 +1,11 @@
+[Unit]
+Description=Save one raw MLX90640 frame per minute for audit/replay
+
+[Timer]
+OnBootSec=150
+OnUnitActiveSec=60
+Persistent=true
+Unit=pigpulse-thermal-frame-saver.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,11 @@
+[Unit]
+Description=PigPulse raw thermal frame saver (1 frame/min, passive poller)
+Documentation=file:/home/pigpulse/thermal-pi/thermal_frame_saver.py
+After=pigpulse-thermal.service
+
+[Service]
+Type=oneshot
+User=pigpulse
+Group=pigpulse
+NoNewPrivileges=true
+ExecStart=/usr/bin/python3 /home/pigpulse/thermal-pi/thermal_frame_saver.py
