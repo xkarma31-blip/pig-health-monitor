@@ -1,5 +1,5 @@
-import React from 'react';
-import { View, Text, ScrollView, StyleSheet } from 'react-native';
+import React, { useCallback, useState } from 'react';
+import { ActivityIndicator, Pressable, View, Text, ScrollView, StyleSheet } from 'react-native';
 import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { useTheme } from '../../theme';
 import { SegmentedControl } from '../../components/primitives/SegmentedControl';
@@ -10,6 +10,7 @@ import {
   parseHistorySection,
   type HistorySection,
 } from '../../utils/history-navigation';
+import { exportTelemetryCsv, shareData } from '../../utils/data-export';
 
 /**
  * History tab (lane B2).
@@ -29,31 +30,67 @@ export default function HistoryScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ section?: string | string[] }>();
   const isFocused = useIsFocused();
+  const [exporting, setExporting] = useState(false);
 
-  // The URL query is the single source of truth: a section change is a param
-  // write, so refresh and back/forward land on the same section with no state
-  // that can drift out of sync.
   const { section, source } = parseHistorySection(params.section);
 
   const select = (key: HistorySection) => {
     try {
       router.setParams({ section: key });
     } catch {
-      /* setParams can fail two ways: before navigation mounts it throws
-         (assertIsReady) and we land here; after mount a null navigationRef is
-         a silent no-op and nothing reaches this catch. Either way the visible
-         section stays as-is and the controlled segment reverts to the resolved
-         section. */
+      /* setParams can fail before navigation mounts */
     }
   };
+
+  const handleExportTelemetry = useCallback(async () => {
+    setExporting(true);
+    try {
+      const csv = await exportTelemetryCsv();
+      const date = new Date().toISOString().slice(0, 10);
+      await shareData('PigPulse Telemetry', csv, `pigpulse-telemetry-${date}.csv`);
+    } catch {
+      /* export failed */
+    }
+    setExporting(false);
+  }, []);
 
   return (
     <View style={[styles.container, { backgroundColor: colors.bg }]}>
       <View style={[styles.header, { paddingHorizontal: spacing.lg, paddingTop: spacing.lg }]}>
-        <Text style={[typography.h1, { color: colors.textPrimary }]}>History</Text>
-        <Text style={[typography.bodySmall, { color: colors.textSecondary, marginTop: 4 }]}>
-          Recorded trends, the live barn feed and environmental prediction.
-        </Text>
+        <View style={styles.headerRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={[typography.h1, { color: colors.textPrimary }]}>History</Text>
+            <Text style={[typography.bodySmall, { color: colors.textSecondary, marginTop: 4 }]}>
+              Recorded trends, the live barn feed and environmental prediction.
+            </Text>
+          </View>
+          {section === 'history' ? (
+            <Pressable
+              onPress={handleExportTelemetry}
+              disabled={exporting}
+              accessibilityRole="button"
+              accessibilityLabel="Export telemetry as CSV"
+              accessibilityHint="Downloads or shares all telemetry data as a CSV file"
+              style={[
+                styles.exportBtn,
+                {
+                  backgroundColor: colors.surfaceAlt,
+                  borderRadius: radius.sm,
+                  marginTop: 4,
+                  opacity: exporting ? 0.6 : 1,
+                },
+              ]}
+            >
+              {exporting ? (
+                <ActivityIndicator size="small" color={colors.accent} />
+              ) : (
+                <Text style={[typography.body, { color: colors.accent, fontSize: 16, fontWeight: '600' }]}>
+                  CSV
+                </Text>
+              )}
+            </Pressable>
+          ) : null}
+        </View>
         <View style={{ marginTop: spacing.md }}>
           <SegmentedControl<HistorySection>
             options={[...HISTORY_SEGMENT_OPTIONS]}
@@ -166,4 +203,13 @@ function PendingPanel({ title, intro, items, footer }: PendingPanelProps) {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   header: { paddingBottom: 0 },
+  headerRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
+  exportBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    minHeight: 44,
+    minWidth: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
 });

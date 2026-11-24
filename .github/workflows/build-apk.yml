@@ -13,6 +13,10 @@ on:
     branches: [capstone-remediation-20261113]
     paths:
       - '.github/workflows/build-apk.yml'
+      - 'v3-mqtt-pocketbase/frontend/mobile_app/src/**'
+      - 'v3-mqtt-pocketbase/frontend/mobile_app/app.json'
+      - 'v3-mqtt-pocketbase/frontend/mobile_app/package.json'
+      - 'v3-mqtt-pocketbase/frontend/mobile_app/package-lock.json'
 
 permissions:
   contents: read
@@ -21,6 +25,11 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      # Preview-profile env — same as eas.json preview. EXPO_PUBLIC_* vars are
+      # inlined at bundle time, so they must be set for the gradle step.
+      EXPO_PUBLIC_POCKETBASE_URL: http://192.168.69.1:8090
+      EXPO_PUBLIC_API_URL: http://192.168.69.1:80
     defaults:
       run:
         working-directory: v3-mqtt-pocketbase/frontend/mobile_app

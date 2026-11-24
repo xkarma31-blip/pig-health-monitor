@@ -1,17 +1,32 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Image, Platform, Pressable, Text, TextInput, View, StyleSheet } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  Image,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+  StyleSheet,
+} from 'react-native';
 import { useTheme, statusColor, type Status } from '../../theme';
+import { pbList } from '../../utils/pocketbase';
 import { subscribeAlerts } from '../../utils/pocketbase-data';
+import { pbUpdate } from '../../utils/pocketbase-update';
 import { cacheGet, cacheSet } from '../../utils/storage-cache';
 import { ensureNotificationPermission, notifyAlert } from '../../utils/notifications';
 import { telemetryTime } from '../../utils/telemetry-time';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { mapAlert, typeDisplay, type AlertItem, type AlertKind } from '../../utils/alert-record';
 import { AlertDetail } from '../../components/AlertDetail';
+import { exportAlertsCsv, generateSummaryReport, shareData } from '../../utils/data-export';
 import {
   ActionButton,
   AlertIcon,
   Badge,
+  CheckIcon,
   EmptyState,
   InfoIcon,
   ListGroup,
@@ -21,19 +36,28 @@ import {
   WaveformIcon,
 } from '../../components/primitives';
 
-/** Alert item plus its display timestamp, parsed once at the data boundary. */
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
 type EventItem = AlertItem & {
   timestamp: string;
-  /** The raw PocketBase record — needed for the detail view (frame, cause). */
   raw: Record<string, unknown>;
+  resolved: boolean;
 };
 
 type LoadState = 'loading' | 'ready' | 'error';
 
+type SeverityFilter = 'all' | 'CRITICAL' | 'WARNING' | 'INFO';
+type KindFilter = 'all' | 'thermal' | 'sound' | 'system';
+type StatusFilter = 'all' | 'active' | 'resolved';
+type DateFilter = 'all' | 'today' | '7d' | '30d';
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
 function formatTimestamp(value: unknown): string {
-  // Mixed writers: seeds write epoch seconds, the bridge writes ms — normalize
-  // with the same helper the rest of the app uses. An unparsable value stays
-  // blank rather than being rendered as a fabricated time.
   const ts = telemetryTime(value);
   if (!Number.isFinite(ts)) return '';
   return new Date(ts).toLocaleString(undefined, {
@@ -49,6 +73,7 @@ function toEvent(id: string, record: Record<string, unknown>): EventItem {
     ...mapAlert(id, record),
     timestamp: formatTimestamp(record.timestamp ?? record.ts ?? record.createdAt),
     raw: record,
+    resolved: Boolean(record.resolved),
   };
 }
 
@@ -65,20 +90,108 @@ function kindGlyph(kind: AlertKind, color: string) {
   }
 }
 
+function dateFilterToEpoch(df: DateFilter): number {
+  if (df === 'all') return 0;
+  const now = Date.now() / 1000;
+  if (df === 'today') return now - 86400;
+  if (df === '7d') return now - 7 * 86400;
+  return now - 30 * 86400;
+}
+
+// ---------------------------------------------------------------------------
+// Filter chip component
+// ---------------------------------------------------------------------------
+
+function FilterChip({
+  label,
+  active,
+  onPress,
+  colors,
+  spacing,
+  radius,
+  typography,
+}: {
+  label: string;
+  active: boolean;
+  onPress: () => void;
+  colors: ReturnType<typeof useTheme>['colors'];
+  spacing: ReturnType<typeof useTheme>['spacing'];
+  radius: ReturnType<typeof useTheme>['radius'];
+  typography: ReturnType<typeof useTheme>['typography'];
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`Filter: ${label}`}
+      accessibilityState={{ selected: active }}
+      style={[
+        styles.chip,
+        {
+          backgroundColor: active ? colors.accent : colors.surfaceAlt,
+          borderRadius: radius.pill,
+          paddingHorizontal: spacing.md,
+          paddingVertical: 8,
+          marginRight: spacing.xs,
+          marginBottom: spacing.xs,
+          minHeight: 44,
+          justifyContent: 'center',
+        },
+      ]}
+    >
+      <Text
+        style={[
+          typography.body,
+          {
+            color: active ? colors.onAccent : colors.textSecondary,
+            fontSize: 16,
+            fontWeight: active ? '700' : '400',
+          },
+        ]}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Main Screen
+// ---------------------------------------------------------------------------
+
 export default function AlertsScreen() {
   const { colors, spacing, radius, typography } = useTheme();
   const tier = useBreakpoint();
+
+  // Core state
   const [query, setQuery] = useState('');
   const [state, setState] = useState<LoadState>('loading');
   const [events, setEvents] = useState<EventItem[]>([]);
   const [reloadKey, setReloadKey] = useState(0);
   const [notifPermission, setNotifPermission] = useState<'unknown' | 'granted' | 'denied'>('unknown');
   const lastAlertId = useRef<string | null>(null);
-  // The alert the farmer tapped — opens the "what happened" detail (capture
-  // frame + cause + surrounding readings).
   const [detail, setDetail] = useState<Record<string, unknown> | null>(null);
 
-  // Ask once for notification permission; never block the list on it.
+  // Filter state
+  const [severityFilter, setSeverityFilter] = useState<SeverityFilter>('all');
+  const [kindFilter, setKindFilter] = useState<KindFilter>('all');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [dateFilter, setDateFilter] = useState<DateFilter>('all');
+  const [filtersOpen, setFiltersOpen] = useState(false);
+
+  // Pagination state
+  const [page, setPage] = useState(1);
+  const [totalItems, setTotalItems] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const perPage = 50;
+
+  // Export state
+  const [exporting, setExporting] = useState<'csv' | 'report' | null>(null);
+
+  // Acknowledge state
+  const [resolving, setResolving] = useState<string | null>(null);
+
+  // Ask once for notification permission
   useEffect(() => {
     let alive = true;
     ensureNotificationPermission().then((granted) => {
@@ -89,8 +202,7 @@ export default function AlertsScreen() {
     };
   }, []);
 
-  // Notify on NEW alerts only: the first list is the baseline, and each later
-  // change of the newest id fires one local notification. Web is a no-op.
+  // Notify on NEW alerts
   useEffect(() => {
     if (state !== 'ready' || events.length === 0) return;
     const newest = events[0];
@@ -111,11 +223,22 @@ export default function AlertsScreen() {
     }
   }, [events, state]);
 
+  // Build PocketBase filter string from active filters
+  const pbFilter = useMemo(() => {
+    const parts: string[] = [];
+    if (severityFilter !== 'all') parts.push(`severity='${severityFilter}'`);
+    if (statusFilter === 'active') parts.push(`resolved=false`);
+    if (statusFilter === 'resolved') parts.push(`resolved=true`);
+    const cutoff = dateFilterToEpoch(dateFilter);
+    if (cutoff > 0) parts.push(`timestamp>=${Math.floor(cutoff)}`);
+    return parts.length > 0 ? parts.join(' && ') : undefined;
+  }, [severityFilter, statusFilter, dateFilter]);
+
+  // Data subscription
   useEffect(() => {
     let mounted = true;
-    // Hydrate from the on-phone cache first so alerts stay visible offline.
-    // The state flip happens inside the async callback (not synchronously in
-    // the effect body), which avoids a cascading render.
+
+    // Hydrate from cache
     void cacheGet<Record<string, unknown>[]>('alerts').then((hit) => {
       if (!mounted) return;
       setState('loading');
@@ -123,8 +246,8 @@ export default function AlertsScreen() {
       setEvents(hit.v.map((r, i) => toEvent(String(r.id ?? i), r)));
       setState('ready');
     });
-    // Honest states: a read failure shows an error + retry instead of an empty
-    // list, and an empty result is a real "no alerts" rather than demo data.
+
+    // Live subscription
     const unsub = subscribeAlerts(
       (records) => {
         if (!mounted) return;
@@ -134,7 +257,6 @@ export default function AlertsScreen() {
       },
       () => {
         if (!mounted) return;
-        // Surface the error only when there is no cached list to show.
         setState((s) => (s === 'ready' ? s : 'error'));
       },
     );
@@ -144,29 +266,219 @@ export default function AlertsScreen() {
     };
   }, [reloadKey]);
 
+  // Fetch total count and filtered data from PB
+  useEffect(() => {
+    let alive = true;
+    pbList('alerts', { sort: '-timestamp', perPage: 1, filter: pbFilter })
+      .then((result) => {
+        if (alive) setTotalItems(result.totalItems);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [pbFilter, events]);
+
+  // Client-side filtering (kind filter + text search applied on fetched data)
   const filtered = useMemo(() => {
-    if (!query.trim()) return events;
-    const q = query.toLowerCase();
-    return events.filter((e) => e.message.toLowerCase().includes(q));
-  }, [query, events]);
+    let result = events;
+
+    // Server-side filters already applied via subscription, but we re-filter
+    // client-side for immediate responsiveness since the subscription may lag.
+    if (severityFilter !== 'all') {
+      result = result.filter(
+        (e) => e.severityToken.toUpperCase() === severityFilter,
+      );
+    }
+    if (kindFilter !== 'all') {
+      result = result.filter((e) => e.kind === kindFilter);
+    }
+    if (statusFilter === 'active') {
+      result = result.filter((e) => !e.resolved);
+    } else if (statusFilter === 'resolved') {
+      result = result.filter((e) => e.resolved);
+    }
+    if (dateFilter !== 'all') {
+      const cutoff = dateFilterToEpoch(dateFilter) * 1000;
+      result = result.filter((e) => {
+        const ts = telemetryTime(e.raw.timestamp ?? e.raw.ts);
+        return Number.isFinite(ts) && ts >= cutoff;
+      });
+    }
+    if (query.trim()) {
+      const q = query.toLowerCase();
+      result = result.filter((e) => e.message.toLowerCase().includes(q));
+    }
+
+    return result;
+  }, [query, events, severityFilter, kindFilter, statusFilter, dateFilter]);
+
+  // Load more handler
+  const handleLoadMore = useCallback(async () => {
+    if (loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const nextPage = page + 1;
+      const result = await pbList('alerts', {
+        sort: '-timestamp',
+        perPage,
+        page: nextPage,
+        filter: pbFilter,
+      });
+      const newEvents = result.items.map((r, i) =>
+        toEvent(String(r.id ?? `p${nextPage}-${i}`), r),
+      );
+      setEvents((prev) => {
+        const ids = new Set(prev.map((e) => e.id));
+        const unique = newEvents.filter((e) => !ids.has(e.id));
+        return [...prev, ...unique];
+      });
+      setPage(nextPage);
+      setTotalItems(result.totalItems);
+    } catch {
+      /* silently fail — user can try again */
+    }
+    setLoadingMore(false);
+  }, [page, loadingMore, pbFilter]);
+
+  // Resolve/acknowledge an alert
+  const handleResolve = useCallback(
+    async (alertId: string) => {
+      if (resolving) return;
+      setResolving(alertId);
+      try {
+        await pbUpdate('alerts', alertId, {
+          resolved: true,
+          resolvedAt: Math.floor(Date.now() / 1000),
+          resolvedBy: 'app-user',
+        });
+        setEvents((prev) =>
+          prev.map((e) =>
+            e.id === alertId ? { ...e, resolved: true, raw: { ...e.raw, resolved: true } } : e,
+          ),
+        );
+      } catch {
+        /* update failed — user can retry */
+      }
+      setResolving(null);
+    },
+    [resolving],
+  );
+
+  // Export handlers
+  const handleExportCsv = useCallback(async () => {
+    setExporting('csv');
+    try {
+      const csv = await exportAlertsCsv(pbFilter);
+      const date = new Date().toISOString().slice(0, 10);
+      await shareData('PigPulse Alerts', csv, `pigpulse-alerts-${date}.csv`);
+    } catch {
+      /* export failed */
+    }
+    setExporting(null);
+  }, [pbFilter]);
+
+  const handleExportReport = useCallback(async () => {
+    setExporting('report');
+    try {
+      const report = await generateSummaryReport();
+      await shareData('PigPulse Report', report, 'pigpulse-report.txt');
+    } catch {
+      /* report failed */
+    }
+    setExporting(null);
+  }, []);
 
   const glyphColor = (status: Status) => statusColor(colors, status).fg;
   const contentMax = tier === 'expanded' ? 880 : tier === 'medium' ? 720 : undefined;
+  const remaining = Math.max(0, totalItems - filtered.length);
 
   return (
-    <View style={[styles.screen, { backgroundColor: colors.bg, paddingHorizontal: spacing.lg, paddingTop: spacing.lg }]}>
-      <View style={contentMax ? { width: '100%', maxWidth: contentMax, alignSelf: 'center', flex: 1 } : { flex: 1 }}>
-        <Text style={[typography.h1, { color: colors.textPrimary }]}>Alerts</Text>
-        <Text style={[typography.bodySmall, { color: colors.textSecondary, marginTop: 4, fontSize: 16 }]}>
-          Alerts recorded by your devices, newest first
-        </Text>
+    <View
+      style={[
+        styles.screen,
+        { backgroundColor: colors.bg, paddingHorizontal: spacing.lg, paddingTop: spacing.lg },
+      ]}
+    >
+      <View
+        style={
+          contentMax
+            ? { width: '100%', maxWidth: contentMax, alignSelf: 'center', flex: 1 }
+            : { flex: 1 }
+        }
+      >
+        {/* Header row with title + export buttons */}
+        <View style={styles.headerRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={[typography.h1, { color: colors.textPrimary }]}>Alerts</Text>
+            <Text
+              style={[
+                typography.bodySmall,
+                { color: colors.textSecondary, marginTop: 4, fontSize: 16 },
+              ]}
+            >
+              Alerts recorded by your devices, newest first
+            </Text>
+          </View>
+          <View style={styles.exportRow}>
+            <Pressable
+              onPress={handleExportCsv}
+              disabled={exporting !== null}
+              accessibilityRole="button"
+              accessibilityLabel="Export alerts as CSV"
+              accessibilityHint="Downloads or shares all alert data as a CSV file"
+              style={[
+                styles.exportBtn,
+                {
+                  backgroundColor: colors.surfaceAlt,
+                  borderRadius: radius.sm,
+                  opacity: exporting === 'csv' ? 0.6 : 1,
+                },
+              ]}
+            >
+              {exporting === 'csv' ? (
+                <ActivityIndicator size="small" color={colors.accent} />
+              ) : (
+                <Text style={[typography.body, { color: colors.accent, fontSize: 16, fontWeight: '600' }]}>
+                  CSV
+                </Text>
+              )}
+            </Pressable>
+            <Pressable
+              onPress={handleExportReport}
+              disabled={exporting !== null}
+              accessibilityRole="button"
+              accessibilityLabel="Generate summary report"
+              accessibilityHint="Creates and shares a weekly summary report"
+              style={[
+                styles.exportBtn,
+                {
+                  backgroundColor: colors.surfaceAlt,
+                  borderRadius: radius.sm,
+                  marginLeft: spacing.xs,
+                  opacity: exporting === 'report' ? 0.6 : 1,
+                },
+              ]}
+            >
+              {exporting === 'report' ? (
+                <ActivityIndicator size="small" color={colors.accent} />
+              ) : (
+                <Text style={[typography.body, { color: colors.accent, fontSize: 16, fontWeight: '600' }]}>
+                  Report
+                </Text>
+              )}
+            </Pressable>
+          </View>
+        </View>
+
+        {/* Notification permission banner */}
         {notifPermission === 'denied' && Platform.OS !== 'web' ? (
           <View style={{ marginTop: spacing.sm, alignSelf: 'flex-start' }}>
             <ActionButton
               variant="secondary"
               onPress={() => {
                 ensureNotificationPermission().then((granted) =>
-                  setNotifPermission(granted ? 'granted' : 'denied')
+                  setNotifPermission(granted ? 'granted' : 'denied'),
                 );
               }}
               accessibilityLabel="Enable alert notifications"
@@ -177,9 +489,17 @@ export default function AlertsScreen() {
           </View>
         ) : null}
 
+        {/* Search bar */}
         {state === 'ready' ? (
           <View
-            style={[styles.searchBar, { backgroundColor: colors.surface, borderRadius: radius.md, marginTop: spacing.xl, marginBottom: spacing.lg }]}
+            style={[
+              styles.searchBar,
+              {
+                backgroundColor: colors.surface,
+                borderRadius: radius.md,
+                marginTop: spacing.xl,
+              },
+            ]}
           >
             <SearchIcon size={16} color={colors.textMuted} />
             <TextInput
@@ -187,7 +507,10 @@ export default function AlertsScreen() {
               onChangeText={setQuery}
               placeholder="Search alerts, e.g. fever, cough"
               placeholderTextColor={colors.textMuted}
-              style={[typography.body, { color: colors.textPrimary, flex: 1, marginLeft: 9, fontSize: 16 }]}
+              style={[
+                typography.body,
+                { color: colors.textPrimary, flex: 1, marginLeft: 9, fontSize: 16 },
+              ]}
               accessibilityLabel="Search alerts"
             />
           </View>
@@ -195,6 +518,166 @@ export default function AlertsScreen() {
           <View style={{ marginTop: spacing.xl }} />
         )}
 
+        {/* Filter toggle */}
+        {state === 'ready' ? (
+          <View style={{ marginTop: spacing.sm }}>
+            <Pressable
+              onPress={() => setFiltersOpen((v) => !v)}
+              accessibilityRole="button"
+              accessibilityLabel={filtersOpen ? 'Hide filters' : 'Show filters'}
+              style={[
+                styles.filterToggle,
+                {
+                  backgroundColor: colors.surfaceAlt,
+                  borderRadius: radius.sm,
+                  paddingHorizontal: spacing.md,
+                  paddingVertical: 10,
+                  minHeight: 44,
+                },
+              ]}
+            >
+              <Text style={[typography.body, { color: colors.textPrimary, fontSize: 16, fontWeight: '600' }]}>
+                {filtersOpen ? '▾ Filters' : '▸ Filters'}
+              </Text>
+              {(severityFilter !== 'all' || kindFilter !== 'all' || statusFilter !== 'all' || dateFilter !== 'all') ? (
+                <View
+                  style={[
+                    styles.filterBadge,
+                    { backgroundColor: colors.accent, borderRadius: radius.pill },
+                  ]}
+                >
+                  <Text style={{ color: colors.onAccent, fontSize: 12, fontWeight: '700' }}>
+                    Active
+                  </Text>
+                </View>
+              ) : null}
+            </Pressable>
+
+            {/* Filter rows */}
+            {filtersOpen ? (
+              <View style={{ marginTop: spacing.sm }}>
+                {/* Severity */}
+                <Text style={[typography.bodySmall, { color: colors.textSecondary, fontSize: 16, marginBottom: 4 }]}>
+                  Severity
+                </Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: spacing.sm }}>
+                  {(['all', 'CRITICAL', 'WARNING', 'INFO'] as SeverityFilter[]).map((v) => (
+                    <FilterChip
+                      key={v}
+                      label={v === 'all' ? 'All' : v.charAt(0) + v.slice(1).toLowerCase()}
+                      active={severityFilter === v}
+                      onPress={() => setSeverityFilter(v)}
+                      colors={colors}
+                      spacing={spacing}
+                      radius={radius}
+                      typography={typography}
+                    />
+                  ))}
+                </ScrollView>
+
+                {/* Kind */}
+                <Text style={[typography.bodySmall, { color: colors.textSecondary, fontSize: 16, marginBottom: 4 }]}>
+                  Type
+                </Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: spacing.sm }}>
+                  {(['all', 'thermal', 'sound', 'system'] as KindFilter[]).map((v) => (
+                    <FilterChip
+                      key={v}
+                      label={v === 'all' ? 'All' : v.charAt(0).toUpperCase() + v.slice(1)}
+                      active={kindFilter === v}
+                      onPress={() => setKindFilter(v)}
+                      colors={colors}
+                      spacing={spacing}
+                      radius={radius}
+                      typography={typography}
+                    />
+                  ))}
+                </ScrollView>
+
+                {/* Status */}
+                <Text style={[typography.bodySmall, { color: colors.textSecondary, fontSize: 16, marginBottom: 4 }]}>
+                  Status
+                </Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: spacing.sm }}>
+                  {(['all', 'active', 'resolved'] as StatusFilter[]).map((v) => (
+                    <FilterChip
+                      key={v}
+                      label={v.charAt(0).toUpperCase() + v.slice(1)}
+                      active={statusFilter === v}
+                      onPress={() => setStatusFilter(v)}
+                      colors={colors}
+                      spacing={spacing}
+                      radius={radius}
+                      typography={typography}
+                    />
+                  ))}
+                </ScrollView>
+
+                {/* Date range */}
+                <Text style={[typography.bodySmall, { color: colors.textSecondary, fontSize: 16, marginBottom: 4 }]}>
+                  Date Range
+                </Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: spacing.sm }}>
+                  {([
+                    ['all', 'All'],
+                    ['today', 'Today'],
+                    ['7d', '7 Days'],
+                    ['30d', '30 Days'],
+                  ] as [DateFilter, string][]).map(([v, label]) => (
+                    <FilterChip
+                      key={v}
+                      label={label}
+                      active={dateFilter === v}
+                      onPress={() => setDateFilter(v)}
+                      colors={colors}
+                      spacing={spacing}
+                      radius={radius}
+                      typography={typography}
+                    />
+                  ))}
+                </ScrollView>
+
+                {/* Reset filters */}
+                {(severityFilter !== 'all' || kindFilter !== 'all' || statusFilter !== 'all' || dateFilter !== 'all') ? (
+                  <Pressable
+                    onPress={() => {
+                      setSeverityFilter('all');
+                      setKindFilter('all');
+                      setStatusFilter('all');
+                      setDateFilter('all');
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Reset all filters"
+                    style={{ alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' }}
+                  >
+                    <Text style={[typography.body, { color: colors.alert, fontSize: 16, fontWeight: '600' }]}>
+                      Reset Filters
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+
+        {/* Count line */}
+        {state === 'ready' && filtered.length > 0 ? (
+          <Text
+            style={[
+              typography.bodySmall,
+              {
+                color: colors.textMuted,
+                fontSize: 16,
+                marginTop: spacing.sm,
+                marginBottom: spacing.sm,
+              },
+            ]}
+          >
+            Showing {filtered.length} of {totalItems} alerts
+          </Text>
+        ) : null}
+
+        {/* Content */}
         {state === 'loading' ? (
           <Skeleton rows={4} />
         ) : state === 'error' ? (
@@ -222,7 +705,7 @@ export default function AlertsScreen() {
               title={query ? 'No matching alerts' : 'No alerts yet'}
               message={
                 query
-                  ? 'Try a different search term.'
+                  ? 'Try a different search term or adjust the filters.'
                   : 'Alerts recorded by your devices will appear here.'
               }
             />
@@ -240,36 +723,170 @@ export default function AlertsScreen() {
                 accessibilityLabel={`Alert: ${item.message}`}
                 accessibilityHint="Opens what happened, with the camera capture frame"
               >
-              <View style={[styles.eventCard, { backgroundColor: colors.surface, borderRadius: radius.md, padding: spacing.md, marginBottom: spacing.sm }]}>
-                <View style={styles.eventTop}>
-                  <Badge
-                    label={item.label}
-                    status={item.status}
-                    icon={kindGlyph(item.kind, glyphColor(item.status))}
-                  />
-                  {item.timestamp ? (
-                    <Text style={[typography.bodySmall, { color: colors.textMuted, fontSize: 16 }]}>{item.timestamp}</Text>
+                <View
+                  style={[
+                    styles.eventCard,
+                    {
+                      backgroundColor: colors.surface,
+                      borderRadius: radius.md,
+                      padding: spacing.md,
+                      marginBottom: spacing.sm,
+                      opacity: item.resolved ? 0.75 : 1,
+                    },
+                  ]}
+                >
+                  <View style={styles.eventTop}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                      <Badge
+                        label={item.label}
+                        status={item.status}
+                        icon={kindGlyph(item.kind, glyphColor(item.status))}
+                      />
+                      {item.resolved ? (
+                        <View
+                          style={[
+                            styles.resolvedBadge,
+                            {
+                              backgroundColor: colors.accentSoft,
+                              borderRadius: radius.pill,
+                              marginLeft: spacing.xs,
+                            },
+                          ]}
+                        >
+                          <CheckIcon size={10} color={colors.healthy} />
+                          <Text
+                            style={{
+                              color: colors.healthy,
+                              fontSize: 12,
+                              fontWeight: '700',
+                              marginLeft: 3,
+                            }}
+                          >
+                            Resolved
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
+                    {item.timestamp ? (
+                      <Text
+                        style={[
+                          typography.bodySmall,
+                          { color: colors.textMuted, fontSize: 16, marginLeft: spacing.xs },
+                        ]}
+                      >
+                        {item.timestamp}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <Text
+                    style={[
+                      typography.body,
+                      {
+                        color: item.resolved ? colors.textSecondary : colors.textPrimary,
+                        marginTop: spacing.sm,
+                        fontSize: 16,
+                        lineHeight: 23,
+                      },
+                    ]}
+                  >
+                    {item.message}
+                  </Text>
+                  <Text
+                    style={[
+                      typography.bodySmall,
+                      { color: colors.textSecondary, marginTop: 6, fontSize: 16 },
+                    ]}
+                  >
+                    {typeDisplay(item)}
+                  </Text>
+                  {item.frame ? (
+                    <Image
+                      source={{ uri: item.frame }}
+                      style={[
+                        styles.frame,
+                        { marginTop: spacing.sm, backgroundColor: colors.surfaceAlt },
+                      ]}
+                      resizeMode="cover"
+                      accessibilityLabel="Alert capture frame"
+                    />
+                  ) : null}
+                  {/* Resolve button */}
+                  {!item.resolved ? (
+                    <Pressable
+                      onPress={(e) => {
+                        e.stopPropagation?.();
+                        void handleResolve(item.id);
+                      }}
+                      disabled={resolving === item.id}
+                      accessibilityRole="button"
+                      accessibilityLabel="Acknowledge this alert"
+                      accessibilityHint="Marks this alert as resolved"
+                      style={[
+                        styles.resolveBtn,
+                        {
+                          backgroundColor: colors.accentSoft,
+                          borderRadius: radius.sm,
+                          marginTop: spacing.sm,
+                          opacity: resolving === item.id ? 0.5 : 1,
+                        },
+                      ]}
+                    >
+                      {resolving === item.id ? (
+                        <ActivityIndicator size="small" color={colors.accent} />
+                      ) : (
+                        <>
+                          <CheckIcon size={14} color={colors.accent} />
+                          <Text
+                            style={[
+                              typography.body,
+                              {
+                                color: colors.accent,
+                                fontSize: 16,
+                                fontWeight: '600',
+                                marginLeft: 6,
+                              },
+                            ]}
+                          >
+                            Acknowledge
+                          </Text>
+                        </>
+                      )}
+                    </Pressable>
                   ) : null}
                 </View>
-                <Text style={[typography.body, { color: colors.textPrimary, marginTop: spacing.sm, fontSize: 16, lineHeight: 23 }]}>
-                  {item.message}
-                </Text>
-                {/* The event type is always rendered, including the raw token for
-                    rows the classifier did not recognise. */}
-                <Text style={[typography.bodySmall, { color: colors.textSecondary, marginTop: 6, fontSize: 16 }]}>
-                  {typeDisplay(item)}
-                </Text>
-                {item.frame ? (
-                  <Image
-                    source={{ uri: item.frame }}
-                    style={[styles.frame, { marginTop: spacing.sm, backgroundColor: colors.surfaceAlt }]}
-                    resizeMode="cover"
-                    accessibilityLabel="Alert capture frame"
-                  />
-                ) : null}
-              </View>
               </Pressable>
             )}
+            ListFooterComponent={
+              remaining > 0 ? (
+                <Pressable
+                  onPress={handleLoadMore}
+                  disabled={loadingMore}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Load more alerts, ${remaining} remaining`}
+                  style={[
+                    styles.loadMoreBtn,
+                    {
+                      backgroundColor: colors.surfaceAlt,
+                      borderRadius: radius.md,
+                      marginTop: spacing.sm,
+                    },
+                  ]}
+                >
+                  {loadingMore ? (
+                    <ActivityIndicator size="small" color={colors.accent} />
+                  ) : (
+                    <Text
+                      style={[
+                        typography.body,
+                        { color: colors.accent, fontSize: 16, fontWeight: '600' },
+                      ]}
+                    >
+                      Load More ({remaining} remaining)
+                    </Text>
+                  )}
+                </Pressable>
+              ) : null
+            }
           />
         )}
       </View>
@@ -284,8 +901,59 @@ export default function AlertsScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  searchBar: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 14 },
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+  },
+  exportRow: { flexDirection: 'row', alignItems: 'center', marginTop: 4 },
+  exportBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    minHeight: 44,
+    minWidth: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  searchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+  },
+  filterToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+  },
+  filterBadge: { marginLeft: 8, paddingHorizontal: 8, paddingVertical: 2 },
+  chip: {},
   eventCard: {},
-  eventTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  eventTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  resolvedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  resolveBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    minHeight: 44,
+    alignSelf: 'flex-start',
+  },
   frame: { width: '100%', height: 180, borderRadius: 10 },
+  loadMoreBtn: {
+    paddingVertical: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
+  },
 });
