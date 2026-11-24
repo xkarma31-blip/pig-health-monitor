@@ -1,0 +1,11 @@
+[Unit]
+Description=Capture and score one 5 s CCTV-audio sample every 5 minutes (validation only)
+
+[Timer]
+OnBootSec=300
+OnUnitActiveSec=300
+Persistent=true
+Unit=pigpulse-cctv-audio-probe.service
+
+[Install]
+WantedBy=timers.target
