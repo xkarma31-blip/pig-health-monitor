@@ -23,7 +23,20 @@
 const PigPulseMic = (function () {
   const IN_RATE_DEFAULT = 48000;
   let IN_RATE = IN_RATE_DEFAULT;   // overridden by start(url, inRate)
-  const PREROLL = 16384; // input samples (~170 ms stereo)
+  // 20261111: the pre-roll is expressed in TIME, not in a fixed sample count.
+  // It is how much audio is buffered before playback starts AND the depth the
+  // worklet resyncs to after an underrun - so it has to scale with the rate.
+  //
+  // It was 16384 samples, which was 170 ms at 48 kHz. On a phone's WiFi,
+  // where the access point is also carrying 1080p CCTV, a 170 ms buffer was
+  // too shallow: one short stall caused an underrun, the worklet resynced to
+  // a 170 ms buffer, and the next stall caused another one. That is the
+  // "slight buffering" you hear.
+  //
+  // 500 ms of buffer absorbs any plausible stall without adding a delay you
+  // would notice on a monitoring dashboard.
+  const PREROLL_S = 0.5;
+  let PREROLL = 16384;   // recomputed per stream: 0.5 s of interleaved stereo
 
   const API = {
     onMode: null, // (mode) => void — 'worklet' | 'script-processor' | null
@@ -32,35 +45,71 @@ const PigPulseMic = (function () {
   const S = {
     live: false, ctx: null, node: null, reader: null,
     fifo: null, mode: null, spFrames: 0,
-    gain: null, muted: false
+    gain: null, limiter: null, muted: false, volume: 1.0, fallback: false
   };
 
   API.secure = function () { return window.isSecureContext === true; };
   API.isLive = function () { return S.live; };
   API.mode = function () { return S.mode; };
+  // True when the browser refused the AudioWorklet (usually: the TLS
+  // certificate is not trusted on this device). The fallback runs on the main
+  // thread and is suspended by the OS whenever the screen locks - which is
+  // exactly the "the audio keeps pausing" symptom.
+  API.fallback = function () { return !!S.fallback; };
 
-  // Sound toggle — silence the monitor without tearing down the stream.
+  // --- volume -----------------------------------------------------------------
+  // 2026-11-11: the monitor used to be MUTE-ONLY (gain 0 or 1). The ESP now
+  // delivers a properly levelled signal (AGC, peak at -2 dBFS), but the phone's
+  // own speaker is still the last link in the chain, so the operator needs a
+  // real volume control - including a MAX setting that is as loud as the
+  // signal can be pushed before it turns to mush.
+  //
+  // The gain node is followed by a limiter, so boosting past unity does not
+  // produce hard clipping: threshold 0 dBFS, ratio 20:1, 3 ms attack. At
+  // unity the source peaks at -2 dBFS and the limiter never engages at all.
+  API.VOLUME_MAX = 3.0;
+
+  function applyGain() {
+    if (S.gain) S.gain.gain.value = S.muted ? 0 : S.volume;
+  }
+
+  // Sound toggle - silence the monitor without tearing down the stream.
   API.setMuted = function (m) {
     S.muted = !!m;
-    if (S.gain) S.gain.gain.value = S.muted ? 0 : 1;
+    applyGain();
     if (API.onMute) API.onMute(S.muted);
     return S.muted;
   };
   API.muted = function () { return S.muted; };
   API.onMute = null;
 
+  API.setVolume = function (v) {
+    let x = parseFloat(v);
+    if (!isFinite(x)) x = 1.0;
+    if (x < 0) x = 0;
+    if (x > API.VOLUME_MAX) x = API.VOLUME_MAX;
+    S.volume = x;
+    applyGain();
+    if (API.onVolume) API.onVolume(S.volume);
+    return S.volume;
+  };
+  API.volume = function () { return S.volume; };
+  API.setMaxVolume = function () { return API.setVolume(API.VOLUME_MAX); };
+  API.onVolume = null;
+
   // --- FIFO (mirror of pcm-worklet.js) ------------------------------------
-  function makeFifo(step) {
+  function makeFifo(step, preroll) {
     return {
       chunks: [], chunkStart: 0, total: 0, pos: 0, started: false, step: step,
+      preroll: preroll,
       push(view) {
         this.chunks.push(view);
         this.total += view.length;
-        if (!this.started && this.total - this._consumed() >= PREROLL) {
+        if (!this.started && this.total - this._consumed() >= this.preroll) {
           this.started = true;
         }
-        if (this.started && this.total - this._consumed() > PREROLL * 4) {
-          this.pos = Math.max(0, Math.floor((this.total - PREROLL) / 2));
+        if (this.started && this.total - this._consumed() > this.preroll * 3) {
+          this.pos = Math.max(0, Math.floor((this.total - this.preroll) / 2));
           this._trim();
         }
       },
@@ -95,7 +144,7 @@ const PigPulseMic = (function () {
             r = rv / 32768;
             this.pos += this.step;
           } else {
-            this.pos = Math.max(0, Math.floor((this.total - PREROLL) / 2));
+            this.pos = Math.max(0, Math.floor((this.total - this.preroll) / 2));
           }
           this._trim();
         }
@@ -108,6 +157,8 @@ const PigPulseMic = (function () {
   async function start(url, inRate) {
     if (S.live) return S.mode;
     IN_RATE = inRate || IN_RATE_DEFAULT;   // ESP barn mic pushes 48 k
+    // 0.5 s of INTERLEAVED STEREO samples at the rate the URL will deliver.
+    PREROLL = Math.round(IN_RATE * 2 * PREROLL_S);
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) throw new Error('Web Audio API not supported in this browser');
 
@@ -138,8 +189,12 @@ const PigPulseMic = (function () {
           ? 'no audio processor available (AudioWorklet failed and ScriptProcessorNode is missing)'
           : 'AudioWorklet needs a secure context (HTTPS or localhost) and ScriptProcessorNode is missing');
       }
-      fifo = makeFifo(IN_RATE / ctx.sampleRate);
-      node = ctx.createScriptProcessor(4096, 1, 2);
+      fifo = makeFifo(IN_RATE / ctx.sampleRate, PREROLL);
+      // 20261111: 4096 frames is 85 ms at 48 kHz and it all runs on the
+      // browser's MAIN thread, which on a phone is a stutter waiting to happen.
+      // 1024 frames is 21 ms - lower latency and far less main-thread work.
+      node = ctx.createScriptProcessor(1024, 1, 2);
+      S.fallback = true;
       const f = fifo;
       node.onaudioprocess = (ev) => {
         S.spFrames++;
@@ -155,13 +210,24 @@ const PigPulseMic = (function () {
       };
       mode = 'script-processor';
     }
-    // Route through a gain node so the 🔊/🔇 toggle can mute without
-    // stopping the stream (S.gain survives across start/stop of one ctx).
+    // Route through a gain node so the 🔊/🔇 toggle and the volume slider can
+    // change the level without stopping the stream (S.gain survives across
+    // start/stop of one ctx). A limiter sits after it so that pushing past
+    // unity is loud rather than clipped.
     if (!S.gain || S.gain.context !== ctx) {
       S.gain = ctx.createGain();
-      S.gain.connect(ctx.destination);
+      if (!S.limiter || S.limiter.context !== ctx) {
+        S.limiter = ctx.createDynamicsCompressor();
+        S.limiter.threshold.value = 0;      // dB — only catches real overs
+        S.limiter.knee.value = 0;
+        S.limiter.ratio.value = 20;
+        S.limiter.attack.value = 0.003;     // s
+        S.limiter.release.value = 0.25;      // s
+      }
+      S.gain.connect(S.limiter);
+      S.limiter.connect(ctx.destination);
     }
-    S.gain.gain.value = S.muted ? 0 : 1;
+    applyGain();
     node.connect(S.gain);
 
     let res;
