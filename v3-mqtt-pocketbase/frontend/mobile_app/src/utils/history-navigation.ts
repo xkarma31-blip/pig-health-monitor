@@ -12,11 +12,11 @@
  * `.section`.
  */
 
-/** The three selectable sections inside the History tab. */
-export type HistorySection = 'history' | 'live' | 'prediction';
+/** The selectable sections inside the History tab. */
+export type HistorySection = 'history' | 'live' | 'prediction' | 'alerts';
 
 /** Stable section order — also the on-screen segment order. */
-export const HISTORY_SECTIONS: readonly HistorySection[] = ['history', 'live', 'prediction'] as const;
+export const HISTORY_SECTIONS: readonly HistorySection[] = ['history', 'live', 'prediction', 'alerts'] as const;
 
 /** Which section an empty/absent `?section=` resolves to. */
 export const DEFAULT_HISTORY_SECTION: HistorySection = 'history';
@@ -32,6 +32,7 @@ export const HISTORY_SEGMENT_OPTIONS: readonly { key: HistorySection; label: str
   { key: 'history', label: 'History' },
   { key: 'live', label: 'Live' },
   { key: 'prediction', label: 'Prediction' },
+  { key: 'alerts', label: 'Alerts' },
 ] as const;
 
 /** Why a section was chosen — useful for surfacing an invalid-query notice. */

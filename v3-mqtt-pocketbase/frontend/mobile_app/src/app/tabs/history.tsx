@@ -5,6 +5,7 @@ import { useTheme } from '../../theme';
 import { SegmentedControl } from '../../components/primitives/SegmentedControl';
 import { HistoryLiveView } from '../../components/HistoryLiveView';
 import { EnvironmentalHistoryPanel } from '../../components/EnvironmentalHistoryPanel';
+import { AlertFeedPanel } from '../../components/AlertFeedPanel';
 import {
   HISTORY_SEGMENT_OPTIONS,
   parseHistorySection,
@@ -126,6 +127,11 @@ export default function HistoryScreen() {
       */}
       {section === 'live' ? (
         isFocused ? <HistoryLiveView /> : null
+      ) : section === 'alerts' ? (
+        // Alerts renders its own FlatList (no outer ScrollView — nesting a
+        // VirtualizedList inside a plain ScrollView warns and breaks
+        // virtualization). Same focus-gating rationale as the Live section.
+        isFocused ? <AlertFeedPanel /> : null
       ) : (
         <ScrollView
           style={{ flex: 1 }}
