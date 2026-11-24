@@ -1,0 +1,10 @@
+[Unit]
+Description=PigPulse durable reboot breadcrumb (journald-only history is lost on reboot)
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /home/pigpulse/bin/log-reboot.sh
+
+[Install]
+WantedBy=multi-user.target

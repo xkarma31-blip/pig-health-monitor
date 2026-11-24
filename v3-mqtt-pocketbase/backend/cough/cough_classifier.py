@@ -434,8 +434,15 @@ def scorer_loop() -> None:
             if clip:
                 rec["clip"] = clip
         try:
-            with WINDOWS_LOG.open("a") as f:
-                f.write(json.dumps(rec, separators=(",", ":")) + "\n")
+            # Single O_APPEND write: a crash or concurrent writer cannot leave
+            # a partial line / NUL hole in the audit trail (measured 2026-11-24).
+            line = (json.dumps(rec, separators=(",", ":")) + "\n").encode("utf-8")
+            fd = os.open(str(WINDOWS_LOG),
+                         os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
+            try:
+                os.write(fd, line)
+            finally:
+                os.close(fd)
         except Exception:
             pass
         # Cough alert: same MQTT alerts topic as thermal, so the bridge writes

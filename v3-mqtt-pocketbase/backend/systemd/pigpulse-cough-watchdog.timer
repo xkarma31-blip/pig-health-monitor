@@ -1,0 +1,11 @@
+[Unit]
+Description=Check cough classifier liveness every minute
+
+[Timer]
+OnBootSec=90
+OnUnitActiveSec=60
+Persistent=true
+Unit=pigpulse-cough-watchdog.service
+
+[Install]
+WantedBy=timers.target

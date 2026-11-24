@@ -22,7 +22,11 @@ Nice=5
 CPUWeight=50
 OOMScoreAdjust=200
 NoNewPrivileges=true
-PrivateTmp=true
+# PrivateTmp was REMOVED 2026-11-24. The audio gate writes the open flag to
+# /run/pigpulse/audio-ok, which ConditionPathExists checks in the host mount
+# namespace. A private tmp namespace here can hide that flag and leave the
+# classifier permanently gated (the same bug was fixed in the gate unit on
+# 2026-11-21). Never re-enable without a measured end-to-end gate test.
 
 [Install]
 WantedBy=multi-user.target

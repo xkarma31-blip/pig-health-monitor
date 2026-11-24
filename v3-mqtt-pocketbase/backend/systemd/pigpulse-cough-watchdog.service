@@ -1,0 +1,13 @@
+[Unit]
+Description=PigPulse cough classifier downtime watchdog (audit-trail liveness)
+Documentation=file:/home/pigpulse/cough/cough_watchdog.py
+After=pigpulse-thermal.service pigpulse-cough.service
+Wants=pigpulse-thermal.service
+
+[Service]
+Type=oneshot
+# Root is needed only for systemctl restart. The watchdog itself never touches
+# TCP :9090 - it reads windows.jsonl and the loopback /esp/status endpoint.
+ExecStart=/usr/bin/python3 /home/pigpulse/cough/cough_watchdog.py
+User=root
+NoNewPrivileges=true

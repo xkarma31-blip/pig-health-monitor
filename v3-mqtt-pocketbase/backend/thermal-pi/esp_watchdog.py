@@ -32,6 +32,11 @@ MQTT_PORT = "1883"
 MQTT_PROBE_SECONDS = 15
 DIAGNOSTIC_TIMEOUT_SECONDS = 5
 MQTT_TIMEOUT_RETURNCODE = 27
+# 2026-11-24: a single 15 s MQTT probe with no packet was enough to flip the
+# state, and the cron log showed ONLINE->OFFLINE->ONLINE churn every minute.
+# Require 3 consecutive OFFLINE observations (~3 min) before alerting;
+# recovery stays immediate (one ONLINE probe restores state).
+OFFLINE_STRIKES_REQUIRED = 3
 
 Runner = Callable[[list[str]], subprocess.CompletedProcess[str]]
 SyslogWriter = Callable[[int, str], None]
@@ -298,6 +303,26 @@ class EspWatchdog:
             return False
         return True
 
+    def _strikes_path(self) -> str:
+        return f"{self.state_path}.strikes"
+
+    def _bump_strikes(self) -> int:
+        """Count consecutive OFFLINE observations; never raises."""
+        try:
+            strikes = int(Path(self._strikes_path()).read_text().strip()) + 1
+        except (OSError, ValueError):
+            strikes = 1
+        self._write_strikes(strikes)
+        return strikes
+
+    def _write_strikes(self, strikes: int) -> None:
+        try:
+            target = Path(self._strikes_path())
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(str(strikes), encoding="ascii")
+        except OSError:
+            pass
+
     def _log_transition(
         self,
         previous: str,
@@ -336,8 +361,19 @@ class EspWatchdog:
                 self.failed = True
             return observed
         if previous == observed:
+            self._write_strikes(0)
             return observed
 
+        if observed == "OFFLINE":
+            strikes = self._bump_strikes()
+            if strikes < OFFLINE_STRIKES_REQUIRED:
+                self.logger.info(
+                    "%s OFFLINE strike %d/%d - holding state %s",
+                    DEVICE_ID, strikes, OFFLINE_STRIKES_REQUIRED, previous,
+                )
+                return previous
+
+        self._write_strikes(0)
         self._log_transition(previous, observed, associated, leased)
         if not self._publish_alert(observed):
             self.failed = True
