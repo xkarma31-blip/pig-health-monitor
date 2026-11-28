@@ -1,0 +1,11 @@
+[Unit]
+Description=Check CCTV camera reachability every 30s for the Pi dashboard
+
+[Timer]
+OnBootSec=90
+OnUnitActiveSec=30
+Persistent=true
+Unit=pigpulse-cctv-camera-health.service
+
+[Install]
+WantedBy=timers.target

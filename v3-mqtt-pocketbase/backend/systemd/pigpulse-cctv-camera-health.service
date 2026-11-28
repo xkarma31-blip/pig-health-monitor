@@ -1,0 +1,11 @@
+[Unit]
+Description=PigPulse CCTV camera reachability probe for the local dashboard (no app alert)
+Documentation=file:/home/pigpulse/thermal-pi/cctv_camera_health.py
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /home/pigpulse/thermal-pi/cctv_camera_health.py
+User=root
+NoNewPrivileges=true

@@ -256,6 +256,7 @@
 
         <div class="status" id="status">Starting…</div>
         <div class="small" id="thermStatus" style="margin-top:8px; font-weight:700;">Thermal sensor status: loading…</div>
+        <div class="small" id="camStatus" style="margin-top:6px; font-weight:700;">CCTV camera status: loading…</div>
 
         <div class="toolGrid">
           <div class="tool">
@@ -1062,6 +1063,26 @@ async function thermalStatusPoll() {
 }
 setInterval(thermalStatusPoll, 60000);
 thermalStatusPoll();
+
+/* ---------- CCTV camera reachability (local dashboard only, no app alert) ---------- */
+async function camStatusPoll() {
+  const el = document.getElementById('camStatus');
+  if (!el) return;
+  try {
+    const s = await fetch('/static/camera-status.json?ts=' + Date.now(), {cache:'no-store'}).then(r => r.json());
+    const ok = s.status === 'OK';
+    el.textContent = ok
+      ? '✅ CCTV camera reachable - RTSP open'
+      : '⚠ ' + (s.detail || ('CCTV camera ' + (s.status || 'unknown')));
+    el.style.color = ok ? 'var(--green)' : 'var(--amber)';
+    el.title = 'host=' + s.host + ' rtsp554=' + s.rtsp_554 + ' https443=' + s.https_443;
+  } catch (e) {
+    el.textContent = '⚠ CCTV camera status unavailable - check pigpulse-cctv-camera-health.timer';
+    el.style.color = 'var(--amber)';
+  }
+}
+setInterval(camStatusPoll, 30000);
+camStatusPoll();
 
 /* ---------- CCTV card (Tapo via the /cctv proxy) ---------- */
 let cctvLive = false, cctvRecBusy = false;
