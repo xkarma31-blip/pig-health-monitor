@@ -175,7 +175,8 @@ class ThermalPublisher:
             self._connected = False
 
     # ---------------- publishing ----------------
-    def _publish(self, topic_suffix: str, payload: dict, qos: int = 0) -> bool:
+    def _publish(self, topic_suffix: str, payload: dict, qos: int = 0,
+                 retain: bool = False) -> bool:
         with self._lock:
             client = self._client
             connected = self._connected
@@ -183,7 +184,7 @@ class ThermalPublisher:
             return False
         try:
             client.publish(f"pig/{DEVICE_ID}/{topic_suffix}",
-                           json.dumps(payload), qos=qos)
+                           json.dumps(payload), qos=qos, retain=retain)
             return True
         except Exception as e:
             self._last_error = str(e)[:200]
@@ -215,6 +216,9 @@ class ThermalPublisher:
             return ""
 
     def _publish_status(self, online: bool) -> None:
+        # retain=True: the LWT is retained offline, so without a retained
+        # online status the broker keeps serving {"online": false} forever
+        # (measured 2026-11-28). The retained value must be the latest truth.
         self._publish("status", {
             "deviceId": DEVICE_ID,
             "online": online,
@@ -222,7 +226,7 @@ class ThermalPublisher:
             "type": "thermal",
             "name": "PigPulse Pi 4B (MLX90640)",
             "lastSeen": int(time.time() * 1000),
-        }, qos=1)
+        }, qos=1, retain=True)
 
     def publish_frame(self, st: dict, frames_seen: int) -> None:
         """Called from web_server's thermal loop with a frame_stats dict.

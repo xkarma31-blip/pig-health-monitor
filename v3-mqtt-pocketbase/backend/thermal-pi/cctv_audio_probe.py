@@ -19,6 +19,7 @@ import os
 import ssl
 import sys
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -72,12 +73,22 @@ def score(y: np.ndarray) -> float:
     return 1.0 / (1.0 + math.exp(-max(-60.0, min(60.0, z))))
 
 
-def capture() -> bytes:
+def capture() -> bytes | None:
+    """Fetch a WAV capture, or None when the camera audio source is away.
+
+    Measured 2026-11-28: with the Tapo camera left at the pen the endpoint
+    answers HTTP 503. That is an expected state, not a broken probe.
+    """
     ctx = ssl.create_default_context()
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_NONE
-    with urllib.request.urlopen(SOURCE_URL, timeout=30, context=ctx) as r:
-        return r.read()
+    try:
+        with urllib.request.urlopen(SOURCE_URL, timeout=30, context=ctx) as r:
+            return r.read()
+    except urllib.error.HTTPError as e:
+        if e.code in (404, 502, 503, 504):
+            return None
+        raise
 
 
 def prune() -> None:
@@ -95,6 +106,9 @@ def prune() -> None:
 def main() -> int:
     now = time.time()
     data = capture()
+    if data is None:
+        print(json.dumps({"ok": False, "reason": "source_unavailable"}))
+        return 0
     # Validate it is a real 16 kHz mono WAV before writing anything.
     if not data.startswith(b"RIFF") or len(data) < 1000:
         print(json.dumps({"ok": False, "reason": "bad capture"}))

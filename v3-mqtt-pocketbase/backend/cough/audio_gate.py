@@ -25,6 +25,7 @@ import json
 import math
 import ssl
 import sys
+import urllib.error
 import urllib.request
 
 URL = "https://127.0.0.1:8080/esp/stream?rate=16000&raw=1"
@@ -57,6 +58,20 @@ def fetch() -> array.array:
     if sys.byteorder != "little":
         a.byteswap()
     return a
+
+
+def source_unavailable(exc: Exception) -> bool:
+    """True when the mic endpoint is not serving right now.
+
+    Measured on the Pi 2026-11-28: with the S3 mic away, the loopback
+    endpoint answers HTTP 503 ("no PCM client connected") and the cough
+    service was FAILED on every 30 s timer tick. "The source is away" is a
+    normal state, not a broken gate — it must not be reported as a unit
+    failure, and it is not the same thing as bad audio.
+    """
+    if isinstance(exc, urllib.error.HTTPError):
+        return exc.code in (404, 502, 503, 504)
+    return isinstance(exc, (urllib.error.URLError, OSError))
 
 
 def measure(a: array.array) -> dict:
@@ -130,12 +145,17 @@ def main() -> int:
     try:
         result = measure(fetch())
     except Exception as e:
-        result = {"pass": False, "reason": f"fetch_error: {type(e).__name__}: {e}"}
+        away = source_unavailable(e)
+        result = {"pass": False, "reason": f"fetch_error: {type(e).__name__}: {e}",
+                  "source_unavailable": away}
         print(json.dumps(result))
         if args.enforce:
             open_ = enforce(False, result)
-            return 0 if open_ else 1
-        return 1
+            # The gate stays closed while the source is away (the classifier
+            # must never run on zeros), but "away" is not a unit failure:
+            # exit 0 so systemd does not mark the timer FAILED every tick.
+            return 0 if away else (0 if open_ else 1)
+        return 0 if away else 1
     print(json.dumps(result, sort_keys=True))
     open_ = True
     if args.enforce:
