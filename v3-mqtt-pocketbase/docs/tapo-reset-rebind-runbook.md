@@ -8,11 +8,21 @@ once: fresh recorder state, our credential for the local API (24/7 arming,
 offload, playback), and a usable app.
 
 **What survives the reset:** nothing on the camera (WiFi, camera account, cloud
-binding, record plan — all wiped). The SD card's 86 archived clips are safe on
-the laptop (backend/recordings/sdcard-archive-20261021/).
+binding, record plan — all wiped).
 
-**Do not reinsert the SD card until Phase 4.** The camera will want to format
-it; the archive must be complete first (confirmed by Solrahk/opencode).
+> **2026-11-29 correction — the "86 clips are safe on the laptop" claim was
+> FALSE.** Measured on this laptop: `backend/recordings/sdcard-archive-20261021/`
+> **does not exist**, and the USB card reader (`/dev/sda`) is a **0 B empty
+> device** with no card inserted. The 2026-10-21 archive was either on a
+> different machine or was never actually copied. **The old card's clips are
+> NOT recoverable from this laptop** — and per the 2026-11-03 autopsy the card
+> itself is 100% full with FAT directory damage and stopped recording on
+> 2026-09-24 anyway, so it has nothing new on it to lose.
+
+**Do not reinsert the SD card.** The old card is retired/damaged and the
+camera runs cardless — Phase 4 requires a NEW high-endurance card. The Pi
+does the actual recording (RTSP → `/home/pigpulse/cctv/recs/`), so a Tapo
+SD card is not required for the PigPulse pipeline to work.
 
 ---
 
@@ -23,24 +33,31 @@ it; the archive must be complete first (confirmed by Solrahk/opencode).
 - **Blinking red + green** — setup mode, waiting for app pairing.
 - **Blinking green** — joining WiFi.
 - **Solid green** — Tapo cloud reachable + device registered. Cosmetic for us.
-- **Solid amber (orange)** — WiFi fine, Tapo cloud unreachable. **Expected in
-  the barn topology; harmless.** At distance/dim light amber reads as red.
+- **Solid amber (orange)** — WiFi fine, Tapo cloud unreachable. **Was expected
+  in the barn topology when the AP had no WAN; that is no longer the case
+  (2026-11-29) — the Pi NATs the AP to the internet, so an amber LED now means
+  a genuine problem.** At distance/dim light amber reads as red.
 
-**Ground truth rule: judge the camera by the dashboard feed (`/cctv`), never by
-the LED.** The LED cannot be read remotely (no cloud API available — CANON #18;
-Pi has no conntrack table to enumerate outbound links). If the picture moves on
-`/cctv`, the camera app is alive regardless of light color.
+**Ground truth rule: judge the camera by the dashboard feed (`/cctv`) and by
+`/home/pigpulse/thermal-pi/static/camera-status.json`, never by the LED.**
+The camera-health probe writes a machine-readable status every 30 s; opencode
+reads it. If the picture moves on `/cctv`, the camera app is alive regardless
+of light color.
 
 ---
 
 ## Phase 0 — pre-flight (opencode, done before you start)
 
-- [x] Archive of the 86 valid clips complete on the laptop
-- [ ] opencode confirms the card can be formatted
+- [ ] ~~Archive of the 86 valid clips complete on the laptop~~ — **NOT DONE**
+  (measured 2026-11-29: the archive directory does not exist on this laptop).
+  Nothing to preserve; the card is retired. See the correction above.
+- [x] opencode confirms the card can be formatted — yes, but it should be a
+  **new** card, not the old one.
 
 ## Phase 1 — factory reset (barn, ~2 minutes)
 
-1. Camera powered ON, SD card **out** (it is — card is in the laptop).
+1. Camera powered ON, SD card **out** (it is — the old card is retired and
+   the card reader on the laptop is an empty 0 B device).
 2. Rotate the lens **upward** — the reset button sits on the base next to the
    microSD slot.
 3. Press and **hold** the reset button ~5–10 s until the camera chimes and
@@ -48,23 +65,49 @@ Pi has no conntrack table to enumerate outbound links). If the picture moves on
 
 ## Phase 2 — bind to YOUR account (needs internet WiFi, ~10 minutes)
 
-The camera needs real internet for setup only. The PigPulse AP has none, so
-use the **phone's hotspot** (mobile data on) as the setup WiFi:
+The camera needs real internet for setup only.
 
-1. Phone: enable mobile data, then enable **hotspot** (note the SSID/password).
-2. Tapo app → **+** → add device → choose the camera.
-3. When the app asks to connect to the camera's network: allow it (Android
+> **2026-11-29 update — the hotspot step is NO LONGER needed.** The PigPulse
+> AP now has real internet. The Pi runs `pigpulse-router.service` with the
+> nftables table `inet pigpulse_nat`, and the upstream is on **`eth1`** (a
+> Realtek USB Ethernet dongle holding `10.42.0.28/24`, default via
+> `10.42.0.1`). Measured end-to-end through the nft rule with no extra
+> iptables rules: a test client at `192.168.69.251` resolved `www.tapo.com`
+> via the Pi's dnsmasq, got `tapo.com HTTP 302`, and
+> **`eu-wap.tplinkcloud.com HTTP 200`** — the exact endpoint the camera needs
+> to register with the cloud.
+>
+> **Trap that caused a wrong conclusion once:** native `nft` tables are
+> **invisible to `iptables -t nat -S`**. The masquerade rule lives in
+> `inet pigpulse_nat`; `iptables -S` showed nothing and the AP was wrongly
+> judged to have no WAN. Always check `nft list table inet pigpulse_nat`.
+>
+> **Therefore: bind the camera on the PigPulse AP itself.** The phone and the
+> camera are on the same LAN (192.168.69.0/24), which is what the Tapo app
+> needs for its local handshake, and the camera gets WAN through the Pi for
+> the cloud registration. Move the camera later if the app refuses the LAN
+> bind — the old hotspot flow below is the fallback, not the default.
+
+**Preferred: the PigPulse AP.**
+
+1. Phone: join the **PigPulse** WiFi (`capstone`).
+2. Camera: power ON with the reset button held ~5–10 s until it chimes and
+   restarts (LED blinks red → blinks red+green = setup mode).
+3. Tapo app → **+** → add device → choose the camera.
+4. When the app asks to connect to the camera's network: allow it (Android
    hands the WiFi over).
-4. At the WiFi-selection screen, look for **your hotspot's own SSID** in the
-   scan list and select it, enter the hotspot password.
-   - If the hotspot SSID does not appear in the list, use the fallback:
-     complete setup on any internet WiFi (e.g. home router), then move the
-     camera to the barn and do the "reconnect to a different network" flow
-     from the PigPulse WiFi (Phase 3 covers it).
-5. **Log in / bind with the Tapo app's own account** — whatever the phone app
+5. At the WiFi-selection screen, select **PigPulse**, enter `capstone`.
+   - If the app rejects a LAN-hosted setup, use the fallback: enable mobile
+     data + phone hotspot, bind there, then in Phase 3 switch the camera's
+     WiFi back to PigPulse.
+6. **Log in / bind with the Tapo app's own account** — whatever the phone app
    is signed into (2026-11-03: the owner turned out to be the account on the
    app at bind time, **NOT** `kuroyamimori746@gmail.com` — that Gmail is only
    the Google Drive storage account).
+7. **Expected:** the app shows the camera **Online** (not Offline). With the
+   Pi's NAT live it *can* reach the cloud. A camera that stays Offline after
+   binding means the cloud registration failed — check the Pi's WAN first
+   before touching the camera.
 
 ## Phase 3 — in-app configuration (same creds as the rig, ~5 minutes)
 
@@ -75,19 +118,27 @@ While still in the app with the camera online:
    RTSP pipeline (`tapo_mjpeg_server.py`, fusion page) never blinks.
 2. **ONVIF** (⚙️ → Advanced Settings → ONVIF): enable, port 2020.
 3. **WiFi → PigPulse** (⚙️ → WiFi or "reconnect to another network"):
-   SSID `PigPulse`, passphrase `capstone`. The camera will leave the
-   hotspot and join the barn AP.
-4. Phone: switch WiFi back to **PigPulse**. The camera will show **Offline**
-   in the app (it has no internet — expected, permanent) but the app's local
-   live view works, and the fusion page keeps streaming.
+   SSID `PigPulse`, passphrase `capstone`. If the camera was bound on a
+   hotspot, this is where it comes home to the barn AP.
+4. Phone: keep WiFi on **PigPulse**. The camera should show **Online** — it
+   now has WAN through the Pi's nft masquerade. If it shows Offline, the
+   cloud registration failed: check `nft list table inet pigpulse_nat` on
+   the Pi and `eu-wap.tplinkcloud.com` reachability from a client on
+   192.168.69.0/24. **This "Offline is expected" note is obsolete as of
+   2026-11-29** — the old "no internet in the barn" assumption was wrong.
 
-## Phase 4 — card back in + 24/7 (barn, ~3 minutes)
+## Phase 4 — optional local SD recording + 24/7 (barn, ~3 minutes)
 
 > ⚠️ **Do NOT reuse the old card.** It is dying — kernel-confirmed FAT read
-> failures and write-refusing sectors (the cause of the blank-file wedge).
-> Phase 4 requires a **new high-endurance microSD** (SanDisk Max Endurance /
-> Samsung PRO Endurance, 64–128 GB) — continuous writing is exactly what
-> kills ordinary cards.
+> failures and write-refusing sectors (the cause of the blank-file wedge),
+> 100% full (63 G of 63 G, 613 MB free) and nothing recorded since
+> 2026-09-24. **Phase 4 is OPTIONAL**: the PigPulse pipeline records on the
+> **Pi**, not on the Tapo card, so the camera can stay cardless forever.
+> Phase 4 is only for a second, camera-local copy.
+>
+> If you do want it: Phase 4 requires a **new high-endurance microSD**
+> (SanDisk Max Endurance / Samsung PRO Endurance, 64–128 GB) — continuous
+> writing is exactly what kills ordinary cards.
 
 1. Tell opencode — it arms 24/7 continuous + circular recording via the local
    API. **Important (2026-11-03 measured):** the local API authenticates with
@@ -95,10 +146,14 @@ While still in the app with the camera online:
    account's password (`pigpulse`/`capstone` is RTSP-only now). On success it
    verifies by read-back and fills `~/.config/pigpulse/tapo.env` so the
    hourly offload activates.
-2. Camera **unplugged** → insert the SD card → power on.
+2. Camera **unplugged** → insert the NEW SD card → power on.
 3. The camera formats the card fresh and starts recording per the armed plan.
 4. opencode verifies from here: stream alive, clips appearing in the record
    list, offload pulling.
+
+**Never format the old card** — it holds ~150 pre-Oct-21 chunks (38 G) that
+were never archived to this laptop. Copy them off the Pi's USB reader first if
+Master wants that raw footage; only then consider the card disposable.
 
 ---
 
