@@ -1,0 +1,11 @@
+[Unit]
+Description=Check thermal sensor liveness every minute for the Pi dashboard
+
+[Timer]
+OnBootSec=120
+OnUnitActiveSec=60
+Persistent=true
+Unit=pigpulse-thermal-watchdog.service
+
+[Install]
+WantedBy=timers.target

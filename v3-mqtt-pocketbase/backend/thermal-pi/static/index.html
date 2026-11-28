@@ -255,6 +255,7 @@
         </div>
 
         <div class="status" id="status">Starting…</div>
+        <div class="small" id="thermStatus" style="margin-top:8px; font-weight:700;">Thermal sensor status: loading…</div>
 
         <div class="toolGrid">
           <div class="tool">
@@ -1039,6 +1040,28 @@ async function ambientRefresh() {
 setInterval(ambientRefresh, AMBIENT_POLL_MS);
 ambientRefresh();
 /* ---------- end ambient panel ---------- */
+
+/* ---------- Thermal sensor watchdog status ---------- */
+async function thermalStatusPoll() {
+  const el = document.getElementById('thermStatus');
+  if (!el) return;
+  try {
+    const s = await fetch('/static/thermal-status.json?ts=' + Date.now(), {cache:'no-store'}).then(r => r.json());
+    const ok = s.status === 'OK';
+    const age = s.frame_age_s == null ? '?' : Math.round(s.frame_age_s) + ' s';
+    const fps = s.fps == null ? '?' : s.fps.toFixed(2) + ' fps';
+    el.textContent = ok
+      ? '\u2705 Thermal sensor live - frame age ' + age + ' - ' + fps
+      : '\u26a0 ' + (s.detail || 'Thermal sensor stalled');
+    el.style.color = ok ? 'var(--green)' : 'var(--amber)';
+    el.title = s.last_error || s.detail || '';
+  } catch (e) {
+    el.textContent = '\u26a0 Thermal sensor status unavailable - check pigpulse-thermal-watchdog.timer';
+    el.style.color = 'var(--amber)';
+  }
+}
+setInterval(thermalStatusPoll, 60000);
+thermalStatusPoll();
 
 /* ---------- CCTV card (Tapo via the /cctv proxy) ---------- */
 let cctvLive = false, cctvRecBusy = false;

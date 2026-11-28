@@ -1,0 +1,10 @@
+[Unit]
+Description=PigPulse thermal sensor liveness for the local dashboard (no app alert)
+Documentation=file:/home/pigpulse/thermal-pi/thermal_watchdog.py
+After=pigpulse-thermal.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /home/pigpulse/thermal-pi/thermal_watchdog.py
+User=root
+NoNewPrivileges=true
