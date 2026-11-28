@@ -23,6 +23,8 @@
 #include <PubSubClient.h>
 #include <Wire.h>
 #include <ArduinoOTA.h>
+#include <esp_ota_ops.h>
+#include <Preferences.h>  // 20261118b: NVS-backed boot forensics
 
 #include <lwip/sockets.h>
 #include <errno.h>
@@ -43,7 +45,7 @@
 // read waits 20 ms instead of 10 ms so it cannot beat the 8.5 ms conversion.
 // The nowriteblock build it supersedes is the rollback image.
 // shtdiag adds the six SHT45 failure-kind counters and the raised MQTT buffer.
-#define FIRMWARE_ID "pigpulse-mic-sht45-20261113-shtfinal"
+#define FIRMWARE_ID "pigpulse-mic-sht45-otaguard-20261118c"
 
 const char* WIFI_SSID = "PigPulse";
 const char* WIFI_PASS = "capstone";
@@ -60,6 +62,23 @@ const char* DEVICE_ID = "s3-mic-01";
 // mDNS is disabled: we always push by explicit IP, which saves flash/RAM and
 // avoids mDNS chatter on the Pi's AP.
 #define OTA_PASSWORD "pigpulse-ota-20261108"
+
+// --- 20261118: anti-brick guard thresholds (mechanisms in ota_guard_* below) --
+// The board is sealed in the barn mount: USB needs dismounting, so every
+// failure mode that used to end at "reflash over USB" has to be survivable
+// over the air instead.
+#define OTA_GUARD_TIMEOUT_MS  900000UL  // 15 min for a fresh image to prove itself
+#define OTA_GUARD_HOLD_MS      30000UL  // WiFi+TCP must hold this long to confirm
+#define WIFI_RESCUE_AP_MS     180000UL  // station offline this long -> rescue AP
+#define RESCUE_AP_PASS     "pigpulse-rescue"
+// 20261118c: the one failure class the ladder above cannot see. wifi_guard
+// watches the LINK (association), and a chip that stays associated while its
+// MQTT/TCP stack wedges -- or while the broker is unreachable for hours --
+// never trips it: mqtt_ensure() just retries every 5 s, forever, silently.
+// If we hold a link but no broker for this long, the only software move left
+// is a chip restart. The next boot's forensics record it: rr=3 (ESP_RST_SW),
+// prr chain + boots counter show whether it flapped.
+#define MQTT_STALE_RESTART_MS 300000UL  // 5 min associated-but-brokerless
 
 WiFiClient wifiClient;
 PubSubClient mqtt(wifiClient);
@@ -118,6 +137,13 @@ static uint32_t gPubMs = 0, gWrMs = 0, gPubN = 0, gWrN = 0;
 // That distinction is the whole diagnosis, and it costs nothing but a counter.
 RTC_DATA_ATTR static uint32_t gBootCount = 0;
 RTC_DATA_ATTR static uint32_t gLastReason = 0;
+// 20261118b: RTC memory dies with the power rail. After the Nov-17 outage we
+// could not tell ONE power cut from FIFTY -- boots reset to 1 and the reset
+// reason was gone. NVS (flash-backed) survives full power removal, so the
+// next outage tells its own story: `boots` becomes a lifetime counter and
+// `prr` (previous reset reason) reports the boot BEFORE this one, which is
+// exactly the one a power cut normally destroys.
+static Preferences gNvs;
 static uint32_t gReasonThisBoot = 0;
 static bool     gBrownoutSeen = false;
 // 20261111: the Pi sends a heartbeat byte every 2 s on the audio socket.
@@ -459,17 +485,97 @@ void wifi_connect() {
   }
 }
 
+// --- 20261118: OTA anti-brick guard -----------------------------------------
+// The board is sealed in the barn mount; USB recovery means dismounting it.
+// Two safety nets make a bad OTA survivable over the air:
+//
+//   1. ROLLBACK SELF-TEST. The Arduino bootloader of every framework version
+//      installed here is built with CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE, so
+//      an image pushed with espota.py boots in "pending-verify" state. This
+//      firmware confirms it only after WiFi AND the TCP audio link have held
+//      together continuously for OTA_GUARD_HOLD_MS. If OTA_GUARD_TIMEOUT_MS
+//      elapses first, esp_ota_mark_app_invalid_rollback_and_reboot() reboots
+//      straight back into the previous good image. Serial-flashed apps never
+//      enter pending-verify, so for them the guard is a no-op.
+//
+//   2. RESCUE AP. If the station has been offline for WIFI_RESCUE_AP_MS the
+//      board opens its own access point (pass RESCUE_AP_PASS). A laptop
+//      joining it reaches the board at 192.168.4.1 and can push firmware with
+//      espota.py even with no working uplink. The AP closes once the station
+//      link recovers.
+static volatile bool gOtaPendingVerify = false;
+static volatile bool gOtaFlashActive   = false;
+static volatile bool gRescueUp         = false;
+static unsigned long gOtaGoodSince     = 0;  // when WiFi+TCP first held together
+static unsigned long gBootMs           = 0;
+
+static void rescue_ap_update(bool staConnected) {
+  if (gOtaFlashActive) return;          // never toggle RF state mid-flash
+  unsigned long nowMs = millis();
+  if (!gRescueUp) {
+    if (staConnected) return;
+    if (nowMs - lastLinkMs < WIFI_RESCUE_AP_MS) return;
+    WiFi.mode(WIFI_AP_STA);             // keeps the station + OTA socket alive
+    WiFi.softAP("s3-mic-01-rescue", RESCUE_AP_PASS);
+    gRescueUp = true;
+    Serial.println("[otaguard] RESCUE AP up ssid=s3-mic-01-rescue ip=192.168.4.1");
+    return;
+  }
+  if (staConnected) {                   // healthy link again: stand down
+    WiFi.softAPdisconnect(true);
+    WiFi.mode(WIFI_STA);
+    gRescueUp = false;
+    Serial.println("[otaguard] rescue AP down (station recovered)");
+  }
+}
+
+static void ota_guard_setup() {
+  gBootMs = millis();
+  const esp_partition_t *run = esp_ota_get_running_partition();
+  esp_ota_img_states_t imgState;
+  esp_err_t err = esp_ota_get_state_partition(run, &imgState);
+  if (err == ESP_OK && imgState == ESP_OTA_IMG_PENDING_VERIFY) {
+    gOtaPendingVerify = true;
+    Serial.println("[otaguard] fresh image PENDING-VERIFY: WiFi+TCP must hold "
+                   "30s within 15min or this image rolls back");
+  }
+}
+
+static void ota_guard_task() {
+  if (!gOtaPendingVerify || gOtaFlashActive) return;
+  bool linkGood = (WiFi.status() == WL_CONNECTED) && tcpStream.connected();
+  if (linkGood) {
+    if (gOtaGoodSince == 0) gOtaGoodSince = millis();
+    if (millis() - gOtaGoodSince >= OTA_GUARD_HOLD_MS) {
+      esp_err_t err = esp_ota_mark_app_valid_cancel_rollback();
+      gOtaPendingVerify = false;
+      Serial.printf("[otaguard] image CONFIRMED (err=%d) - rollback closed\n",
+                    (int)err);
+    }
+    return;
+  }
+  gOtaGoodSince = 0;                    // the hold must be continuous
+  if (millis() - gBootMs >= OTA_GUARD_TIMEOUT_MS) {
+    Serial.println("[otaguard] fresh image failed to prove itself - ROLLING BACK");
+    delay(100);
+    esp_ota_mark_app_invalid_rollback_and_reboot();
+  }
+}
+
 void ota_setup() {
   ArduinoOTA.setHostname(DEVICE_ID);
   ArduinoOTA.setPassword(OTA_PASSWORD);
   ArduinoOTA.setMdnsEnabled(false);   // pushed by IP; no mDNS needed
   ArduinoOTA.onStart([]() {
+    gOtaFlashActive = true;           // suspend guard + rescue AP during a push
     Serial.println("[ota] update started");
   });
   ArduinoOTA.onEnd([]() {
+    gOtaFlashActive = false;
     Serial.println("[ota] update done; rebooting");
   });
   ArduinoOTA.onError([](ota_error_t error) {
+    gOtaFlashActive = false;
     Serial.printf("[ota] error[%u]\n", (unsigned)error);
   });
   ArduinoOTA.begin();
@@ -508,6 +614,9 @@ void ota_setup() {
 void wifi_task() {
   unsigned long nowMs = millis();
   wl_status_t st = WiFi.status();
+  // 20261118: rescue AP supervision runs here on every pass, BEFORE the early
+  // return, so it sees both the healthy and the offline case.
+  rescue_ap_update(st == WL_CONNECTED);
   if (st == WL_CONNECTED) {
     lastLinkMs = nowMs;
     return;
@@ -534,11 +643,18 @@ void wifi_task() {
     fmtPublished = false;
     WiFi.disconnect(true, false);   // drop link + radio off, KEEP credentials
     delay(200);
-    WiFi.mode(WIFI_STA);
+    // 20261118: keep the rescue AP alive across the radio reset. A station
+    // that just wedged is exactly when the rescue path matters most.
+    WiFi.mode(gRescueUp ? WIFI_AP_STA : WIFI_STA);
     WiFi.setSleep(false);
     WiFi.setAutoReconnect(true);
     WiFi.begin(WIFI_SSID, WIFI_PASS);
-    WiFi.setTxPower(WIFI_POWER_8_5dBm);
+    // 20261118b: 19.5 dBm to MATCH wifi_connect(). The old 8.5 here silently
+    // cut the uplink margin after every full radio reset -- and in the barn
+    // the uplink is already the weak direction (that is WHY 19.5 was chosen
+    // in wifi_connect). A recovery path must not weaken the radio it is
+    // trying to recover.
+    WiFi.setTxPower(WIFI_POWER_19_5dBm);
     lastLinkMs  = nowMs;            // restart the offline window
     lastWifiTry = nowMs;
     return;
@@ -589,6 +705,22 @@ void mqttTask(void* arg) {
       ArduinoOTA.handle();
       mqtt.loop();
       mqtt_ensure();
+      // 20261118c: MQTT-staleness guard (see MQTT_STALE_RESTART_MS above).
+      // Seeded with the task-start time so "never reached CONNACK since boot"
+      // also counts -- a TCP stack wedged before the first connect must not be
+      // immortal either. Paused while an OTA flash owns the radio, and paused
+      // whenever the station link is down (that state belongs to wifi_guard).
+      static unsigned long lastMqttOkMs = 0;
+      if (lastMqttOkMs == 0) lastMqttOkMs = millis();
+      if (mqtt.connected()) {
+        lastMqttOkMs = millis();
+      } else if (WiFi.status() == WL_CONNECTED && !gOtaFlashActive &&
+                 millis() - lastMqttOkMs >= MQTT_STALE_RESTART_MS) {
+        Serial.printf("[mqtt] associated but brokerless %lus - RESTARTING CHIP\n",
+                      MQTT_STALE_RESTART_MS / 1000UL);
+        delay(100);
+        ESP.restart();
+      }
       if (mqtt.connected() && gFmtDirty) {
         publish_audio_format();
       }
@@ -622,7 +754,10 @@ void mqtt_ensure() {
   if (mqtt.connected() || WiFi.status() != WL_CONNECTED) return;
   if (millis() - lastMqttTry < 5000) return;
   lastMqttTry = millis();
-  const char* will = "{\"mic\":false,\"rms\":0,\"peak\":0,\"sr\":48000}";
+  // 20261118b: death:true makes "board is DOWN" unambiguous -- an rms of 0
+  // alone could be a live board in a silent room. PocketBase drops unknown
+  // fields, so existing consumers are unaffected.
+  const char* will = "{\"mic\":false,\"death\":true,\"rms\":0,\"peak\":0,\"sr\":48000}";
   // PubSubClient.connect returns bool, NOT an error code (state() is the code).
   // The handshake needs to be allowed to WAIT for the CONNACK, so give it a
   // one-second timeout for the duration of the connect.
@@ -850,6 +985,9 @@ void publish_telemetry(int rms, int peak) {
     // the 2026-11-13 ambient fix measurable straight off the wire.
     // sfs/sfc/sfw = the three failure kinds, sle = last I2C error,
     // sdt = ms actually elapsed command->read, slr = last CRC byte.
+    // 20261118b: boots/rr are now NVS-backed (survive power removal) and
+    // prr = reset reason of the PREVIOUS boot -- the datum a power cut
+    // used to destroy (this is what made the Nov-17 outage a mystery).
     char drops[640] = "";
     uint32_t sps = 0, bps = 0, batch = 0;
     unsigned long nowMs = millis();
@@ -866,7 +1004,7 @@ void publish_telemetry(int rms, int peak) {
              "\"rssi\":%d,\"heap\":%lu,\"sps\":%lu,\"batch\":%lu,\"bps\":%lu,"
              "\"opk\":%ld,\"clip\":%lu,\"dc\":%d,"
              "\"omin\":%ld,\"omax\":%ld,\"smin\":%ld,\"smax\":%ld,"
-             "\"boots\":%lu,\"rr\":%lu,\"br\":%lu,\"txp\":%ld,"
+             "\"boots\":%lu,\"rr\":%lu,\"prr\":%lu,\"br\":%lu,\"txp\":%ld,"
              "\"pubms\":%lu,\"wrms\":%lu,\"pubn\":%lu,\"wrn\":%lu,"
              "\"srf\":%lu,\"sage\":%lu,"
              "\"sfs\":%lu,\"sfc\":%lu,\"sfw\":%lu,\"sle\":%u,\"sdt\":%lu,\"slr\":%u,"
@@ -880,6 +1018,7 @@ void publish_telemetry(int rms, int peak) {
              (long)micOutMin, (long)micOutMax,
              (long)micSrcMin, (long)micSrcMax,
              (unsigned long)gBootCount, (unsigned long)gReasonThisBoot,
+             (unsigned long)gLastReason,
              (unsigned long)(gBrownoutSeen ? 1 : 0),
              (long)(int)WiFi.getTxPower(),
              (unsigned long)gPubMs, (unsigned long)gWrMs,
@@ -894,7 +1033,13 @@ void publish_telemetry(int rms, int peak) {
              "{\"mic\":true,\"rms\":%d,\"peak\":%d,\"sr\":48000%s%s}", rms, peak, ambient, drops);
     String topic = String("pig/") + DEVICE_ID + "/telemetry";
     uint32_t _t0 = millis();
-    bool _ok = mqtt.publish(topic.c_str(), payload);
+    // 20261118b: publish RETAINED. The LWT on this topic is retained, but the
+    // live publishes were not -- so the broker's stored message said
+    // mic:false forever after any death, even while the board streamed live.
+    // A subscriber that trusts the retained value on connect saw a dead mic.
+    // Now the retained value is always the latest truth: live telemetry while
+    // up, the death message while down (published by the broker on power loss).
+    bool _ok = mqtt.publish(topic.c_str(), payload, true);
     uint32_t _dt = millis() - _t0;
     if (_dt > gPubMs) gPubMs = _dt;
     if (_dt > 100) gPubN++;
@@ -903,13 +1048,24 @@ void publish_telemetry(int rms, int peak) {
 }
 
 void setup() {
-  gReasonThisBoot = (uint32_t)esp_reset_reason();
-  gBootCount++;
+  // 20261118b: boot forensics now live in NVS, not just RTC memory. RTC is
+  // wiped by any real power removal; NVS survives it. gLastReason is seeded
+  // from the PREVIOUS boot's stored reason ("prr"), so after a power cut we
+  // can still say WHY the board died last time. One 4-byte NVS write per
+  // boot event is negligible wear (boots are rare; OTA/crash/power only).
+  gNvs.begin("boot", false);
+  uint32_t nvsBoots = gNvs.getULong("boots", 0);
+  uint32_t nvsPrr   = gNvs.getULong("prr", 0);
+  gBootCount        = nvsBoots + 1;              // lifetime count, power-cut-proof
+  gReasonThisBoot   = (uint32_t)esp_reset_reason();
+  gLastReason       = nvsPrr;                    // reason of the boot BEFORE this one
+  gNvs.putULong("boots", gBootCount);            // store for the next boot
+  gNvs.putULong("prr", gReasonThisBoot);
+  gNvs.end();
   if (gBootCount > 1) {
     gBrownoutSeen = (gReasonThisBoot == ESP_RST_BROWNOUT) ||
                     (gLastReason == ESP_RST_BROWNOUT);
   }
-  gLastReason = gReasonThisBoot;
   Serial.begin(115200);
   Serial.printf("[boot] count=%lu reason=%u%s\n", (unsigned long)gBootCount,
                 gReasonThisBoot,
@@ -983,10 +1139,12 @@ void setup() {
   }
   wifi_connect();
   ota_setup();
+  ota_guard_setup();   // 20261118: read pending-verify state before anything can reboot
   lastBpsMark = millis();
 }
 
 void loop() {
+  ota_guard_task();   // 20261118: rollback self-test runs even when audio is down
   sht_task();
   wifi_task();
   // 20261111: ArduinoOTA.handle() moved to the MQTT task. It was serviced
