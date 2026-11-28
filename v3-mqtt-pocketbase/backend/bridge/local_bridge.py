@@ -41,6 +41,13 @@ from thermal_guard import apply_telemetry_guard, is_thermal_alert
 # Tolerates the ESP32's trailing-comma telemetry payload (see the module
 # docstring for the measured impact: 60 of 61 messages were being dropped).
 from json_lenient import loads_lenient
+from tombstone import TombstoneRegistry
+
+# Process-local, in-memory tombstone registry: tracks per-device silence so a
+# device that never reports again can be shown as dead rather than
+# "online, no data yet". The factory handles the single-writer case; this
+# registry is shared by main() and the writer thread via the module state.
+TOMBSTONE = TombstoneRegistry()
 
 MQTT_BROKER = os.getenv("MQTT_BROKER", "127.0.0.1")
 MQTT_PORT = int(os.getenv("MQTT_PORT", "1883"))
@@ -209,6 +216,24 @@ class LocalPocketBaseClient:
             log.error(f"Lookup {collection} error: {e}")
         return None
 
+    def list_records(self, collection: str, params: Optional[dict] = None) -> list:
+        """Return the records of a collection (empty list on any failure)."""
+        if not self._ensure_token():
+            return []
+        try:
+            resp = requests.get(
+                f"{self.base_url}/api/collections/{collection}/records",
+                params=params or {},
+                headers=self._headers(),
+                timeout=5,
+            )
+            if resp.status_code == 200:
+                return resp.json().get("items", [])
+            log.warning(f"List {collection} failed ({resp.status_code})")
+        except Exception as e:
+            log.error(f"List {collection} error: {e}")
+        return []
+
     def update_record(self, collection: str, record_id: str, data: dict) -> bool:
         if not self._ensure_token():
             return False
@@ -244,8 +269,13 @@ WRITE_QUEUE: "queue.Queue[tuple[str, str, dict]]" = queue.Queue(maxsize=512)
 
 def _writer_loop() -> None:
     last_anchor_maint = 0.0
+    last_reconcile = 0.0
     while True:
-        job = WRITE_QUEUE.get()
+        try:
+            job = WRITE_QUEUE.get(timeout=30)
+        except queue.Empty:
+            # Keep the presence timers ticking even when the farm is silent.
+            job = ("noop", None, None)
         if job is None:
             break
         kind, a, b = job
@@ -262,6 +292,9 @@ def _writer_loop() -> None:
             prev_source = ANCHOR.status()["source"]
             if ANCHOR.refresh() and ANCHOR.status()["source"] != prev_source:
                 log.info("timeline anchored via %s", ANCHOR.status()["source"])
+        if now_mono - last_reconcile >= RECONCILE_EVERY_S:
+            last_reconcile = now_mono
+            reconcile_devices()
 
 
 def _submit(kind: str, a: str, b: dict) -> None:
@@ -291,6 +324,11 @@ def handle_status(device_id: str, data: dict) -> None:
     # days, and lastSeen drives the app's online/stale view of devices.
     data["lastSeen"] = int(ANCHOR.now_ms() // 1000)
 
+    # Tombstone: a status/LWT wake-up signal stops the dead-silence clock.
+    # Quiet for more than OFFLINE_GRACE seconds and the registry will emit a
+    # tombstone when queried.
+    TOMBSTONE.observe(device_id, now=data["lastSeen"])
+
     record_id = pb_client.find_record("devices", "deviceId", device_id)
     if record_id:
         pb_client.update_record("devices", record_id, data)
@@ -299,6 +337,55 @@ def handle_status(device_id: str, data: dict) -> None:
     data.setdefault("name", f"Device {device_id}")
     if not pb_client.insert_record("devices", data):
         log.warning(f"Could not create devices row for {device_id}")
+
+
+# How long a device may be silent before its devices row says "offline",
+# and how often the reconciler runs. 5 minutes is generous: the thermal
+# publishes status every 60 s and the mic publishes telemetry every few
+# seconds, so one lost cycle must not flap a device.
+DEVICE_OFFLINE_AFTER_S = 300
+RECONCILE_EVERY_S = 30.0
+
+
+def reconcile_devices() -> None:
+    """Rewrite the devices collection from what this bridge actually heard.
+
+    Two measured gaps made the collection lie (2026-11-28):
+      - only status/LWT messages refreshed lastSeen, so a device that
+        publishes telemetry only (the S3 mic) kept its seeded lastSeen;
+      - rows this bridge never heard from stayed status="online"
+        (esp32-001/002 lastSeen from September, s3-mic-01 lastSeen=0).
+
+    This is the tombstone layer's missing call site: it writes what the
+    registry actually observed, so a device that went quiet goes offline
+    and a device that is alive keeps a fresh lastSeen.
+    """
+    rows = pb_client.list_records("devices", {"perPage": 200})
+    if not rows:
+        return
+    now = int(ANCHOR.now_ms() // 1000)
+    for row in rows:
+        device_id = row.get("deviceId")
+        record_id = row.get("id")
+        if not device_id or not record_id:
+            continue
+        heard = TOMBSTONE.last_seen(device_id)
+        row_seen = int(row.get("lastSeen") or 0)
+        if heard is None:
+            # Never heard by this bridge: "online" is a stale claim.
+            if row.get("status") == "online" and now - row_seen > DEVICE_OFFLINE_AFTER_S:
+                pb_client.update_record("devices", record_id, {"status": "offline"})
+                log.info("device %s: never seen by this bridge -> offline",
+                         device_id)
+            continue
+        patch = {}
+        want = "online" if now - heard <= DEVICE_OFFLINE_AFTER_S else "offline"
+        if want != row.get("status"):
+            patch["status"] = want
+        if row_seen != heard:
+            patch["lastSeen"] = heard
+        if patch:
+            pb_client.update_record("devices", record_id, patch)
 
 
 def on_connect(client, userdata, flags, rc, properties=None):
@@ -329,6 +416,9 @@ def on_message(client, userdata, msg):
         # monotonic-carried timeline is the only stamp we trust, so it
         # overwrites any arriving stamp unconditionally (T2 decision).
         payload["timestamp"] = int(ANCHOR.now_ms())
+        # Tombstone: a telemetry receipt wakes the device and resets the
+        # dead-silence clock — short blips must not produce tombstones.
+        TOMBSTONE.observe(device_id, now=int(payload["timestamp"] // 1000))
         # Per-device ledger: make barn outages visible in the journal.
         seen = ANCHOR.observe(device_id)
         if seen["is_gap"]:
