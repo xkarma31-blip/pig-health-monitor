@@ -1451,17 +1451,32 @@ Master asked for internet sharing; deployed on the Pi and **version-controlled**
 - dnsmasq now announces the Pi as gateway + DNS (`dhcp-option=3/6`)
 - `pigpulse-router.service` re-arms all of it on boot
 
-**State: armed and inert.** eth0 has carrier but the far end runs **no DHCP
-server** (measured: dhcpcd fell back to 169.254.x). The moment ANY upstream
-exists — working ethernet lease or **phone USB-tethered to the Pi** — the whole
-PigPulse AP gets internet with zero further configuration. Revert:
-`systemctl disable --now pigpulse-router && nft delete table inet pigpulse_nat`
-+ remove the two dnsmasq lines.
+**State: ARMED AND LIVE (2026-11-29).** The upstream that was missing now
+exists — but on **`eth1`, not `eth0`**: `eth1` is a Realtek USB Ethernet dongle
+(`r8152`, `0bda:8153`) holding a DHCP lease `10.42.0.28/24`, default route via
+`10.42.0.1`. `eth0` still has no DHCP on the far end.
 
-Consequences once an upstream appears: Tapo app badge flips to Online (camera
-reaches TP-Link cloud), Tailscale enrol becomes possible on the Pi, cloud sync
+Measured end-to-end through the nft rule with **no extra iptables rules**:
+a test client at `192.168.69.251` (point-to-point veth, `/32` addressing so the
+live AP was untouched) resolved `www.tapo.com` via the Pi's dnsmasq
+(→ `13.33.151.34`), got `tapo.com HTTP 302`, and **`eu-wap.tplinkcloud.com
+HTTP 200`** — the exact endpoint the Tapo camera needs for a cloud re-bind.
+
+> **Trap that caused a wrong conclusion once:** native `nft` tables are
+> **invisible to `iptables -t nat -S`**. The masquerade rule lives in
+> `inet pigpulse_nat`; `iptables -S` showed nothing and the AP was wrongly
+> judged to have no NAT. Always check `nft list table inet pigpulse_nat`
+> before concluding the AP has no WAN. Do **not** add a second, parallel
+> iptables MASQUERADE for the barn subnet — it is redundant with this one.
+
+Consequences (now real, not hypothetical): Tapo app badge flips to Online (camera
+reaches TP-Link cloud), Tailscale enrol is possible on the Pi, cloud sync
 simplifies. The "isolated island" hard rule above is superseded **only
 outbound** (NAT; no inbound ports open).
+
+Revert:
+`systemctl disable --now pigpulse-router && nft delete table inet pigpulse_nat`
++ remove the two dnsmasq lines.
 
 ### Clock incident (fixed)
 
