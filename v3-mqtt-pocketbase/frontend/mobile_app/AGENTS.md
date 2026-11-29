@@ -1,137 +1,146 @@
-# AGENTS.md — PigPulse v2
+# AGENTS.md — PigPulse mobile app (v3)
+
+> **Rewritten 2026-11-28.** The previous version of this file described the
+> **v2 Firebase build** at `~/PigHealthMonitor/v2-firebase` — a directory that
+> no longer exists. Firebase was removed from this app on 2026-09-07. If you
+> are reading an older copy, discard it.
+>
+> Authoritative project rules live in `/home/solrahk/pig-health-monitor/CANON.md`.
+> This file only covers the app.
+
+---
 
 ## Project
-**Name:** PigPulse v2 — Green-Accent Redesign
-**Location:** `/home/solrahk/PigHealthMonitor/v2-firebase/mobile_app`
-**Live:** https://pig-health-monitor.vercel.app/
-**Stack:** Expo Router, React Native, Firebase
-**Theme:** Neutral canvas + green accent (light `#1E8449` / dark `#3DDC84`)
 
-## Architecture
+| | |
+|---|---|
+| **What** | PigPulse — TinyML acoustic + thermal monitoring for swine respiratory distress (capstone) |
+| **Path** | `pig-health-monitor/v3-mqtt-pocketbase/frontend/mobile_app/` |
+| **Stack** | Expo SDK ~57, React Native 0.86.3, React 19.1, expo-router ~57, TypeScript 6 |
+| **Backend** | **PocketBase** (self-hosted, `:8090`) — *not* Firebase |
+| **Targets** | Native (Android/iOS) + React Native Web, one codebase |
+| **Deploy** | Web → `npx vercel --prod`; device → EAS `preview` profile |
+
+---
+
+## Layout
+
 ```
 mobile_app/
-├── .planning/          → ROADMAP.md, PROJECT.md, PLAN.md
 ├── src/
-│   ├── app/            → Expo Router screens
-│   │   ├── (tabs)/     → Home, Events, Analytics, Nodes
-│   │   ├── login.tsx
-│   │   ├── feed.tsx
-│   │   └── _layout.tsx
-│   ├── components/     → Reusable UI components
-│   ├── theme/           → theme.ts (colors, spacing, typography)
-│   ├── utils/          → sounds.ts, haptics.ts, auth.ts, firebase.ts
-│   └── hooks/          → useOfflineTelemetry.ts
-├── assets/             → Images, icons, splash
-├── package.json        → Dependencies
-├── app.json            → Expo config
-└── eas.json            → EAS build profiles
+│   ├── app/              expo-router routes (file = screen)
+│   │   ├── tabs/         native tab bar: index, live, history, events,
+│   │   │                 feed, roster, edge-impulse, settings
+│   │   ├── web/          desktop dashboard: dashboard, analytics, metrics,
+│   │   │                 nodes, pigs, events, feed, research, settings,
+│   │   │                 about, edge-impulse, edge-impulse-heavy
+│   │   ├── login.tsx, setup.tsx, public-demo.tsx, thermal.tsx
+│   │   └── _layout.tsx   root providers (theme, auth, error boundary)
+│   ├── components/
+│   │   ├── primitives/   design kit — compose these, don't reinvent
+│   │   └── *.tsx         feature panels (thermal, alerts, cough, …)
+│   ├── theme/            theme.ts (tokens), web-theme.ts, ThemeContext
+│   ├── hooks/            data hooks (telemetry, auth, breakpoint, widget)
+│   ├── constants/        copy strings, thresholds
+│   ├── data/             static content
+│   ├── types/
+│   └── utils/            PocketBase client + 44 tested modules
+├── assets/               icons, splash, fonts
+├── plugins/              Expo config plugins (home-screen widget, cleartext)
+├── api/                  Vercel server routes — web only, not UI
+└── app.json / app.config.js
 ```
+
+`app.config.js` wraps `app.json` to support two web targets: the Pi portal
+(`/app` baseUrl, `single` output) and EAS Hosting (`server` output).
+
+---
 
 ## Conventions
-- All colors must come from `Theme.colors` — no hardcoded hex values
-- All spacing must come from `Theme.spacing` — no magic numbers
-- All typography must come from `Theme.typography` — minimum 16px body
-- All interactive elements must be ≥ 44×44px touch target
-- All buttons must have `accessibilityLabel` and `accessibilityHint`
-- All platform-specific code must be guarded with `Platform.OS === 'web'` / `'ios'` / `'android'`
-- Haptic + sound feedback on all interactive elements (`playSound`, `haptic`)
-- Use expo-av for native audio, Web Audio API for web — never `AudioContext` unconditionally
-- Firebase auth: use `useAuth()` hook, never duplicate listeners
-- Errors must be shown inline, not just via `Alert.alert` or `window.alert`
+
+- **Colours only from `Theme.colors`** — no hardcoded hex.
+- **Spacing only from `Theme.spacing`** — no magic numbers.
+- **Typography only from `Theme.typography`** — current scale is 11–27 px;
+  never go below 11 px. Master has low vision: readability beats density.
+- **Touch targets ≥ 44×44 px.**
+- **Every interactive element gets `accessibilityLabel`** (+ hint when the
+  action is not obvious).
+- **Light and dark must both work**, plus the `highContrastTheme` variant.
+- **Errors render inline**, not via `Alert.alert` or `window.alert`.
+- **Platform code is guarded** with `Platform.OS === 'web' | 'ios' | 'android'`.
+- **Relative `/api/...` URLs do not work on native** — no web origin there.
+- **Platform-specific files** (`Foo.web.tsx` next to `Foo.tsx`) are resolved by
+  Metro. Change both or you get a silent split.
+- **PocketBase silently drops unknown fields.** New fields need a migration;
+  ask before touching the schema.
+- Haptics + sound on interactive elements (`playSound`, `haptic`). Audio is
+  `expo-audio` on native, Web Audio on web.
+
+---
+
+## Commands
+
+```bash
+npm install
+npm run web            # fastest UI loop (http://localhost:8081)
+npm start              # native dev client
+npm run test:unit      # ~20 tsx suites + node --test
+npm run test:bridge    # api/ bridge test
+
+npx tsc --noEmit       # typecheck (strict)
+npx eslint src/        # lint
+```
+
+There is **no `npm run lint`** in this package — use `npx eslint src/`.
+
+Device builds: `eas build -p android --profile preview`.
+**Never** `npx expo run:android` — the local Android toolchain is broken and
+EAS is the supported path.
+
+---
 
 ## Boundaries
-**Always:**
-- Use EAS for builds, never `npx expo run:android`
-- Run `npx eslint` and `npx tsc --noEmit` before committing
-- Send screenshots/APKs to Telegram when testing
-- Follow the AGUA agent system for parallel work
-- Reference `.planning/ROADMAP.md` for phase order
 
-**Ask first:**
-- Switching git branches or force-pushing
-- Deploying to staging or production
-- Adding or removing npm dependencies
-- Changing Firebase security rules
+**Always**
+- Run `npx tsc --noEmit` and `npx eslint src/` before committing.
+- Keep both light and dark themes working.
+- Add accessibility labels on anything tappable.
 
-**Never:**
-- Hardcode `#05050A` or `#00D4AA` (deprecated; replaced by new green-accent tokens)
-- Hardcode `#3FA8B8` or other Sovereign Aqua legacy hex values
-- Use `signInWithPopup` (web-only, breaks native)
-- Use `HTMLCanvasElement` type without `Platform.OS` guard
-- Use relative `/api/` URLs on native (no web origin)
-- Commit `.env`, `credentials.env`, or any secrets
-- Skip accessibility labels on interactive elements
+**Ask first**
+- Switching branches or force-pushing.
+- Deploying (Vercel or EAS).
+- Adding/removing npm dependencies.
+- PocketBase schema or rule changes.
 
-## Testing
-- Lint: `npx eslint src/`
-- Typecheck: `npx tsc --noEmit --skipLibCheck`
-- Web build: `npx expo export -p web`
-- EAS build: `eas build --platform android --profile preview`
-- Device: install APK on physical device (emulator broken)
+**Never**
+- Commit `.env` — it holds PocketBase credentials and is gitignored.
+- Hardcode the legacy palette (`#05050A`, `#00D4AA`, `#3FA8B8`).
+- Reintroduce Firebase. It was removed 2026-09-07; the migration is complete.
+- Write to PocketBase collections from the app during testing — it pollutes the
+  ML corpus.
 
-## Deployment
-- Mobile: EAS internal distribution (preview profile)
-- Web: Vercel (https://pig-health-monitor.vercel.app/)
-- Assets: Telegram bot for screenshot/APK delivery
-- Credentials: `/home/solrahk/.local/servers/credentials.env`
+---
 
-## AGENTS
-This project uses the **AGUA modular agent system** (configured in `/home/solrahk/.config/kilo/agents/`):
+## Environment
 
-- **agua-router** (primary) — routes all work to specialists
-- **agua-scout** — read-only codebase exploration
-- **agua-researcher** — web/docs research
-- **agua-builder** — implementation with verification
-- **agua-auditor** — diff review, design system audits
-- **agua-qa** — tests, accessibility, device verification
-- **agua-pilot** — EAS builds, Vercel deploy, artifact delivery
+`.env` (gitignored):
 
-**Usage:** Switch to `agua-router` in Kilo, paste goal. Router auto-delegates to specialists.
-Or invoke directly: `@agua-builder fix signInWithPopup`
-
-## Redesign Flow (AGUA Orchestrated)
 ```
-Goal: Redesign PigPulse v2 to match new-design.tsx
-│
-├── ask
-│   └── Validate design reference, confirm navigation strategy, resolve blockers
-│
-├── architect
-│   └── Token extraction, file structure, component inventory, navigation wiring
-│
-├── frontend specialist
-│   └── Component specs, accessibility compliance, spacing/typography standards
-│
-├── plan
-│   └── Atomic task breakdown, file-by-file execution order, acceptance criteria
-│
-├── code
-│   └── Builder implements one component per commit, app stays runnable
-│
-├── code reviewer
-│   └── Diff review, design system compliance, leftover old pattern scan
-│
-├── debug
-│   └── Fix build/runtime failures, rollback to last green commit if needed
-│
-└── test engineer
-    └── QA, screenshots → Telegram, EAS build, accessibility validation
+EXPO_PUBLIC_POCKETBASE_URL=http://192.168.69.1:8090
+EXPO_PUBLIC_PB_EMAIL=...
+EXPO_PUBLIC_PB_PASSWORD=...
+# EXPO_PUBLIC_API_URL=        # optional; cloud advisor only
 ```
 
-**Current phase:** code — theme system, primitives, and screen rewrites in progress.
+`192.168.69.1` is the Pi's hotspot gateway — it only resolves on the PigPulse
+WiFi or through the Tailscale share. See
+`pig-health-monitor/v3-mqtt-pocketbase/docs/TEAMMATE_SETUP.md`.
 
-## Known Issues
-- 30+ hardcoded colors need Theme migration
-- `login.tsx`: `signInWithPopup` is web-only, breaks native
-- `ThermalLiveView.tsx`: `HTMLCanvasElement` type breaks native TS
-- `AdvisorModal.tsx`: `/api/chat` relative URL fails on native
-- `events.tsx`: duplicate style key (fixed in latest commit)
-- Zero accessibility labels across entire app
-- `textMuted`/`tabInactive` fail WCAG AA contrast
-- Android emulator package manager broken — use physical device
+---
 
-## References
-- `.planning/ROADMAP.md` — phase-by-phase execution checklist
-- `src/theme/theme.ts` — new design tokens
-- `/home/solrahk/.local/servers/credentials.env` — Telegram/EAS credentials
-- Kilo agents: `/home/solrahk/.config/kilo/agents/agua-*.md`
+## Known issues
+
+- `textMuted` / `tabInactive` fail WCAG AA contrast in a few places.
+- `ThermalLiveView.tsx` types an `HTMLCanvasElement` — web-only, needs a guard.
+- Android emulator package manager is broken — test on a physical device.
+- `npm run test:unit` is slow (~20 suites); it is still the gate.
