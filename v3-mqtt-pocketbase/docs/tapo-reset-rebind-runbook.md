@@ -204,3 +204,89 @@ Autopsy of the original SD card (read on the Pi's USB card reader, mounted
   ~150 pre-Oct-21 chunks (38G) remain unarchived on the card itself — they are
   only reachable by re-inserting the physical card into a working reader
   (neither this laptop nor the Pi currently has one attached).
+
+---
+
+## 2026-11-29 update — Camera Account + ONVIF restored **without the app** (local API)
+
+Phase 3 can now be done remotely over the LAN. Measured end-to-end on
+2026-11-29 10:33 (C200C, fw `1.5.7 Build 260918`), after the camera had been
+rebound to `stoiccc03@gmail.com` but still had **no camera account** and
+**554/2020 closed**.
+
+### What the failure actually was
+
+- `getThirdAccount` (`user_management.third_account`) returned
+  `enabled: "on"` but `username: ""` and `ciphertext: ""` — the account object
+  existed, the credentials did not. RTSP only starts once a real third account
+  is written.
+- `executeFunction` answering `-40209` on a method means **the firmware does
+  not support that method name** (confirmed by the reverse-engineered
+  `python-tapo-local` client and the tapo-monitoring field notes). It is **not**
+  an authentication failure — do not chase the password because of it.
+- The `public_key` returned by `getThirdAccount` is the **onboarding / Wi-Fi**
+  key (it changes on every device reset). Encrypting the camera-account
+  password with it **stores successfully and still returns 401 on RTSP** —
+  measured. The RTSP daemon decrypts the third-account ciphertext with the
+  **static key scraped from the Tapo APK**.
+
+### Correct key (public — safe to publish)
+
+Source: `kennedn/tapo-onboarding`, `pubkey_third_account.pem`; identical to the
+key in `JurajNyiri/pytapo` issue #24.
+
+```
+-----BEGIN PUBLIC KEY-----
+MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQC4D6i0oD/Ga5qb//RfSe8MrPVI
+rMIGecCxkcGWGj9kxxk74qQNq8XUuXoy2PczQ30BpiRHrlkbtBEPeWLpq85tfubT
+UjhBz1NPNvWrC88uaYVGvzNpgzZOqDC35961uPTuvdUa8vztcUQjEZy16WbmetRj
+URFIiWJgFCmemyYVbQIDAQAB
+-----END PUBLIC KEY-----
+```
+
+### Procedure (TPAP local session)
+
+Log in with username `admin` and the **Tapo cloud account password** (not the
+camera-account password). `pytapo(..., transportMethod="tpap")`.
+
+1. **Third-Party Compatibility** — read it, then enable it if off:
+   - `getThirdPartyCompatibility` → `{"local_ctrl":{"name":["third_party_setting"]}}`
+   - `setThirdPartyCompatibility` → `{"local_ctrl":{"third_party_setting":{"enabled":"on"}}}`
+   - Read back and confirm `enabled: "on"`.
+2. **Enable the account slot:**
+   - `setAccountEnabled` → `{"user_management":{"set_account_enabled":{"enabled":"on","secname":"third_account"}}}`
+3. **Write the credentials** (`passwd` = **uppercase** MD5 hex; `ciphertext` =
+   base64 of `RSA/PKCS#1 v1.5` over the **plaintext password** with the key above):
+   - `changeThirdAccount` → `{"user_management":{"change_third_account":{"secname":"third_account","passwd":"<MD5>","old_passwd":"","ciphertext":"<B64>","username":"pigpulse"}}}`
+   - On an existing account, send `verifyThirdAccount` with the current
+     credentials first (same shape, `verify_third_account`).
+4. **Read back:** `getThirdAccount` must show `username: "pigpulse"` and a
+   172-character `ciphertext`. 554 and 2020 open immediately.
+
+### Reboot caveat (measured twice)
+
+`reboot()` (`device_reboot`) is accepted, but on this firmware the camera can
+come back with **WiFi associated and the IP stack dead** (ARP `INCOMPLETE`,
+443/554 closed, `connected time` never resets). Recover from the Pi's AP side:
+
+```bash
+sudo iw dev wlan0 station del 18:69:45:fb:d4:be
+```
+
+The camera re-associates with a fresh DHCP lease and becomes reachable in
+~20 s. This was required both times; it is not optional.
+
+### Verification
+
+```bash
+# from the Pi
+ffprobe -rtsp_transport tcp -v error -select_streams v:0 \
+  -show_entries stream=codec_name,width,height,avg_frame_rate -of default=nw=1 \
+  rtsp://pigpulse:capstone@192.168.69.2:554/stream1
+# measured: h264 1920x1080 15/1
+```
+
+`/etc/pigpulse/cctv.env` already carries `TAPO_RTSP_USER=pigpulse` /
+`TAPO_RTSP_PASS=capstone`, so no Pi-side change is needed. After the account
+was written, `pigpulse-rtsp-recorder` resumed within one restart and
+`rec-status.json` went `STALL` → `OK` ("CCTV recording normally").
