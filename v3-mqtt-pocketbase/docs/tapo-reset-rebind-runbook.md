@@ -152,8 +152,20 @@ While still in the app with the camera online:
    list, offload pulling.
 
 **Never format the old card** — it holds ~150 pre-Oct-21 chunks (38 G) that
-were never archived to this laptop. Copy them off the Pi's USB reader first if
-Master wants that raw footage; only then consider the card disposable.
+were never archived to this laptop.
+
+> **2026-11-29 update:** that instruction to "copy them off the Pi's USB
+> reader first" is **no longer actionable** — the old card is not present on
+> either machine. Measured on the Pi: `lsblk` shows only `mmcblk0` (the Pi's
+> own 29.7 GB boot card) plus `zram0`, and `lsusb` lists only the RTL8188CUS
+> WLAN dongle and the RTL8153 Ethernet dongle — **no USB card reader and no
+> inserted card**. The laptop's `/dev/sda` is likewise a 0 B empty reader. So
+> there is nothing to copy off before formatting; the old card's contents are
+> only reachable if the physical card is re-inserted somewhere with a working
+> reader. The card is retired either way: it was 100% full with FAT directory
+> damage and stopped recording on 2026-09-24. **Phase 4 therefore needs a NEW
+> high-endurance card**, and the old card should not be reformatted for reuse
+> in the camera.
 
 ---
 
@@ -180,11 +192,15 @@ Autopsy of the original SD card (read on the Pi's USB card reader, mounted
   (2026-09-22 23:33). Sample reads still succeed — the read side is
   intermittently healthy; the filesystem metadata is not trustworthy.
 - **Nothing recorded after 2026-09-24.** The 2026-10-21 laptop archive
-  (99 files, 25G, clips tp00000–tp00085 + .pic frames) already covers the
-  usable history.
+  (99 files, 25G, clips tp00000–tp00085 + .pic frames) was believed to cover
+  the usable history — **but see the 2026-11-29 correction above: that archive
+  is NOT on this laptop.** The claim "already covers the usable history" is
+  unverified here; the clips may exist on another machine, or may never have
+  been copied at all.
 - **Decision (final):** card stays OUT of the camera. Cardless operation is
   proven stable (feed uninterrupted for hours; relay watchdog recovers any
   stall within ~15 s). Replacement when ready: new high-endurance card
   (SanDisk Max Endurance / Samsung PRO Endurance, 64–128 GB).
-  ~150 pre-Oct-21 chunks (38G) remain unarchived on the card itself — copy
-  them off the Pi reader only if Master wants the extra raw footage.
+  ~150 pre-Oct-21 chunks (38G) remain unarchived on the card itself — they are
+  only reachable by re-inserting the physical card into a working reader
+  (neither this laptop nor the Pi currently has one attached).
