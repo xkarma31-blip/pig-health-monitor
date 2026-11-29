@@ -41,8 +41,14 @@ Tapo cam ──RTSP───► ffmpeg ──► :8091 (MJPEG, proxied through /
 
 - Topics: `pig/{deviceId}/{telemetry,alerts,status,commands,response}`
 - Collections: `telemetry`, `alerts`, `devices`, `pigs`, `audio_events`
-- **The Pi and the laptop have no replication path** — the `synced` flag is
-  write-only. See CANON §2.1. Do not assume the phone sees Pi data.
+- **The Pi → cloud replication path IS live** — the laptop runs
+  `pigpulse-cloud-sync.service` (`backend/workers/cloud_sync.py`), which reads
+  `synced=false` rows from the Pi PocketBase and upserts them into the cloud
+  PocketBase. Measured 2026-11-29: every pass logs `sent=N failed=0`, and the
+  cloud held 1.57 M telemetry rows. **But only `telemetry`, `alerts` and
+  `audio_events` are copied** — `devices` and `pigs` are skipped by design, so
+  the phone's device list is stale even though telemetry flows. See CANON §2.1
+  and CANON §6 row 20.
 - **PocketBase silently drops unknown fields.** Schema changes need a migration.
 
 ## Commands
