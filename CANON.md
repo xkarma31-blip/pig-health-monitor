@@ -630,6 +630,28 @@ Backup taken first at `/home/pigpulse/deploy-backups/20261129-112345`.
 - tty1 uses `agetty --autologin pigpulse`, so a `seat0` session at boot is
   **automated** and is not evidence of a manual reset.
 
+**PocketBase growth on the Pi — unbounded, no prune exists (new open item 21):**
+
+- `telemetry` on the Pi PocketBase = **1,557,857 rows**, **all `synced=true`**
+  (`synced=false` = 0). The `synced` flag records cloud delivery and never
+  triggers a local delete.
+- Measured ingest = **3,948 rows/hour** (≈94,752/day) across the telemetry
+  collection.
+- `data.db` = **436,994,048 B (417 MiB)** ≈ 280 B/row → **~26 MB/day**;
+  `data.db` crosses 1 GB in roughly three weeks.
+- `logs.db` = **495 MiB** with a **66 MiB `logs.db-wal`** — PocketBase request
+  logs with no retention configured.
+- `pb_data` also holds **two stale 152 MiB `.bak` files from 2026-11-17**
+  (9 `.bak` files total). `pb_data` total = **1.3 GB**.
+- No prune unit or timer exists on the Pi: grep of
+  `/etc/systemd/system/pigpulse*` for `telemetry` matches only
+  `pigpulse-soak.service`.
+- This is **separate** from the CCTV floor prune, which only deletes video
+  segments. Fix order: (a) delete `synced=true` rows older than N days on the
+  Pi — the cloud already holds them; (b) set PocketBase log retention and
+  vacuum `logs.db`; (c) drop the 2026-11-17 backups once a verified copy
+  exists.
+
 ---
 
 ## 1. HARD RULES
@@ -1485,7 +1507,7 @@ than falling back to a default. `.husky/pre-commit` blocks keys/JWTs/PEMs.
 ## 6. KNOWN OPEN ITEMS
 
 > Re-verified 2026-10-29 in a full Q&A review with Master.
-> **Rows 1, 5, 7, 11, 12, 18 were re-measured on 2026-11-29 and row 20 is new**
+> **Rows 1, 5, 7, 11, 12, 18 were re-measured on 2026-11-29; rows 20 and 21 are new**
 > — see §0.11 for the evidence ledger. Anything not listed as re-measured below
 > still carries its 2026-10-29 state.
 
@@ -1512,6 +1534,7 @@ than falling back to a default. `.husky/pre-commit` blocks keys/JWTs/PEMs.
 | 18 | **Tapo SD recording cannot be armed or read app-less** | 🔴 open — management API needs the cloud-owner password (a friend's account). Full measured picture in **§8**. The **Pi-side RTSP recorder → Google Drive** path is now live and verified independently of the Tapo cloud: **82 objects / 13,963,178,015 bytes, MD5 82/82 identical** at `gpdrive:PigPulse/cctv-pi-recs/pinned-20261124-20261127`. The **Tapo's own SD card** is still unreadable without the owner credential. |
 | 19 | **Camera SD card is dying** — kernel-confirmed FAT read failures; caused the recorder wedge (137 blank shells) | ✅ **salvaged 2026-10-21: all 87 finalized clips archived** at `backend/recordings/sdcard-archive-20261021/` (~25 GB, playability verified from archive; the 137 shells held no data — 0xFF throughout). **Card retired — never reuse. Replace with an endurance-rated microSD before runbook Phase 4** |
 | 20 | **`devices` / `pigs` are never synced to the cloud** | 🔴 **found 2026-11-29.** `backend/workers/cloud_sync.py` syncs only `("telemetry", "alerts", "audio_events")` — `devices` and `pigs` carry no `synced` column, so they are skipped by design (source line 75). Measured: Pi `devices` = **4 rows** (2 online with live `lastSeen`, 2 correctly `offline`), cloud `devices` = **2 stale rows** (`s3-mic-01` `lastSeen=0`; `pi-thermal-01` `offline` since 2026-10-15). The mobile app reads `devices` from the cloud PB (`frontend/mobile_app/src/utils/pocketbase-data.ts`), so **the phone's device list is stale even though telemetry flows**. Fix = a `devices` upsert in `cloud_sync.py`, or point the app at the Pi PB. |
+| 21 | **The Pi PocketBase grows without bound — nothing prunes it** | 🔴 **found 2026-11-29.** The CCTV floor prune does **not** cover this: it only deletes video segments. Measured on the Pi: `telemetry` = **1,557,857 rows, all `synced=true`** — the `synced` flag marks cloud delivery but never triggers a local delete; measured ingest **3,948 rows/hour (~94,752/day)**; `data.db` = **417 MiB** (436,994,048 B, ≈280 B/row) → **~26 MB/day**, so it crosses 1 GB in roughly three weeks. `logs.db` is already **495 MiB** plus a **66 MiB `logs.db-wal`** (PocketBase request logs, no retention set), and `pb_data` also holds **two stale 152 MiB `.bak` files from 2026-11-17** (9 `.bak` files total). `pb_data` total = **1.3 GB**. No prune unit or timer exists on the Pi (grep of `/etc/systemd/system/pigpulse*` matches only `pigpulse-soak.service`). Fix, in order: (a) delete `synced=true` rows older than N days on the Pi — the cloud already holds them; (b) set PocketBase log retention and vacuum `logs.db`; (c) drop the two 2026-11-17 backups after a verified copy exists. Until then the 29 GB card carries ~26 MB/day of avoidable growth on top of the ~675 MB/h of video. |
 
 ---
 
