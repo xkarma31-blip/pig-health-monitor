@@ -2,9 +2,24 @@
 Description=Check PigPulse mic quality every 30 seconds
 
 [Timer]
+# OnBootSec alone is NOT sufficient. If the timer unit becomes active after the
+# boot-relative deadline has already passed, systemd marks the timer
+# "active (elapsed)" with "Trigger: n/a" and it NEVER fires again — the audio
+# gate then never writes /run/pigpulse/audio-ok, so pigpulse-cough.service is
+# skipped by its ConditionPathExists for the entire boot.
+#
+# Measured 2026-11-29 (Pi reboot 09:57): timer active since 09:57:59, zero
+# service runs, classifier inactive, windows.jsonl frozen. This is the same
+# silent-outage mechanism as the 34 h classifier gap.
+#
+# OnCalendar always re-arms from the wall clock, independent of service
+# activation history, so the gate keeps being checked every 30 seconds.
+# Note the three-field form: *:*:0/30 = every 30 SECONDS (*:0/30 would be
+# every 30 MINUTES).
 OnBootSec=20
-OnUnitActiveSec=30
-Persistent=true
+OnCalendar=*:*:0/30
+AccuracySec=1s
+Persistent=false
 Unit=pigpulse-audio-gate.service
 
 [Install]
