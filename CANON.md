@@ -8,11 +8,17 @@
 > every claim below was read off the live Pi, the live laptop rig, raw MQTT on
 > the wire, or the databases — not from a spec sheet). **Section 0.9's widget
 > and thermal claims were verified 2026-11-17.** **§0.1's SHT45 live status was
-> re-measured 2026-11-21.** The previous verification was 2026-10-29.
+> re-measured 2026-11-21.** **§6 open items and the edge-remediation deploy were
+> re-measured 2026-11-29 (§0.11).** The previous full verification was 2026-10-29.
 >
 > **2026-11-21 12:16 PST — see §0.2 for the post-mortem of today's Barn AP /
 > WAN-dongle outage, including operator-inflicted damage and the exact
 > recovery state.**
+>
+> **2026-11-29 — §6 re-verified against the live Pi and laptop. See §0.11.**
+> Items 1, 5, 7, 11, 12 and 18 were rewritten with measured evidence; item 20
+> is new. Every claim in §0.11 came off the live Pi (journal, broker, file
+> hashes) or the live laptop (PocketBase, Drive) — not from a spec sheet.
 
 ---
 
@@ -527,6 +533,103 @@ The S3 mic was measured live after that correction (`mic=true`, RMS 57219,
 labels stale telemetry honestly; see
 `v3-mqtt-pocketbase/docs/verification/2026-11-17-mic-live-diagnostics.md`.
 
+### 0.11 Edge remediation deployed 2026-11-29 — measured record
+
+> Every line below is a device or database readout taken on 2026-11-29.
+> Files, hashes and numbers are reproducible; the full ledger is in
+> `/tmp/opencode/archive-evidence/`.
+
+**Fleet health (measured 2026-11-29 14:2x–14:4x):**
+
+- `systemctl --failed` → **0 loaded units listed**.
+- 27 `pigpulse*` unit-files enabled; core units all `active`: `bridge`,
+  `thermal`, `rtsp-recorder`, `pocketbase`, `cough`, `cctv`, `portal`.
+- Recorder streaming live from the Tapo at `192.168.69.2:554/stream1`
+  (`-segment_time 900`); new segments rotating every 15 min.
+- Mic board live: retained `pig/s3-mic-01/audio/fmt` banner reads
+  `"firmware":"pigpulse-mic-sht45-otaguard-20261118c"`, and retained
+  `pig/s3-mic-01/telemetry` reports `mic:true`, `sps:48031`, `clip:0`,
+  `rssi:-30`, `boots:141`. **No flash was needed — the board already ran
+  the known-good image; only the repo source had drifted** (restored in
+  commit `9c3008b`).
+
+**Six files deployed to the Pi, file-scoped (never a blanket `backend/` rsync),
+sha256 parity with repo HEAD verified on both sides:**
+
+| File | sha256 (first 12) |
+|---|---|
+| `backend/cctv/rtsp_recorder.py` | `a90a22cfac73` |
+| `backend/cctv/storage_manager.py` | `f48289568795` |
+| `backend/bridge/local_bridge.py` | `a0e7a96659d5` |
+| `backend/bridge/tombstone.py` | `e6fcabc622d9` |
+| `backend/cough/audio_gate.py` | `aa20a3c42771` |
+| `backend/thermal-pi/thermal_publish.py` | `69e35cfcdb2` |
+
+Backup taken first at `/home/pigpulse/deploy-backups/20261129-112345`.
+
+**What the deploy changed, measured:**
+
+- **Disk floor prune** — `pinned/` footage is now released oldest-first when
+  free space drops below `REC_FLOOR_MB` (default 5000 MB), while an
+  `.archive-hold` marker is present. Live log after deploy:
+  `STORAGE [14:32:42] segments=19 pinned=2 newpin=1 deleted=0 released=0
+  free=13885MB floor=5000MB alerts=500`. With the hold marker the recorder,
+  the storage manager and the age-delete path all refuse to delete
+  (three paths tested: hold present → `deleted=0`; hold absent → all three
+  fire).
+- **Stale device rows** — `local_bridge.reconcile_devices()` rewrites the
+  `devices` collection every 30 s; rows unheard for >300 s become `offline`.
+  Measured on the Pi PocketBase: `esp32-001`/`esp32-002` → `offline`
+  (lastSeen 2026-09-02), `s3-mic-01`/`pi-thermal-01` → `online` (live
+  lastSeen 2026-11-29 14:42:47/48).
+- **Retained thermal status** — `thermal_publish.py` now publishes
+  `pig/pi-thermal-01/status` with `retain=True`. Measured retained payload:
+  `{"online":true,"status":"online","type":"thermal","lastSeen":1795922657677}`.
+  Before the fix the retained value stayed `{"online":false}`.
+- **No false unit failures** — `audio_gate.py` and `cctv_audio_probe.py` now
+  exit 0 when the source is simply *away* (HTTP 404/502/503/504, URLError,
+  OSError) instead of marking the unit FAILED every timer tick. Measured:
+  `pigpulse-audio-gate.service` → `Result=success`, `ExecMainStatus=0`,
+  `{"clip_pct":0.0,"pass":true,"reason":"ok","rms":2336.86,"samples":32000}`.
+
+**CCTV archive — complete and verified three independent ways:**
+
+- Source: 79 Pi files (78 pinned + 1 top-level) → Drive
+  `gpdrive:PigPulse/cctv-pi-recs/pinned-20261124-20261127` (flat).
+- **82 objects / 13,963,178,015 bytes**, name-set drift **0**.
+- **MD5 82/82 identical** between the local ledger and Drive's stored hashes.
+- Final spot-check: `seg_20261128_190144.mp4` = `3ed2ac879e76c8c9a78db676357102f5`.
+- The archive-hold marker was released **only after** that verification
+  (dry-run → apply → `STORAGE` line confirmed `deleted=0 released=0`).
+
+**Cleanup performed (all redundant data, all verified first):**
+
+- 12 duplicate Drive objects under `pigpulse-offload/barn-session-20261124_20261127/`
+  — MD5 byte-identical to the flat protected set → purged (2.04 GB).
+- `_chunktest/`, `_chunktest2/`, `.speedtest-20261128.bin/` scratch → purged.
+- `_staging_archive.zip` (978,766,553 B) — **not scratch**: it was the live
+  collaborator link L5 and the only copy of the soak/cough dataset. A local
+  mirror was taken first at
+  `/home/solrahk/sandbox/pigpulse-offload-backup-20261129/_staging_archive.zip`
+  (MD5 `e5ee5370465560fdd7c32b03aafd81b8`, == Drive), with a `README.md`
+  holding the restore command. Only then was the Drive copy purged.
+  **Consequence: the L5 share link now returns HTTP 404** and must be re-issued
+  after restore — see `v3-mqtt-pocketbase/docs/collaborative_links_audit.md`.
+
+**Two hard resets, still unexplained (inferred, not measured):**
+
+- Journal ends mid-stream at 11:31:43 (boot `b31cfc4d`) and 12:08:39
+  (boot `a426c916`), with **no** `Unmounting` / `Powering off` /
+  `Reached target Shutdown` and no `systemd-shutdown` lines → consistent with a
+  power-loss-style reset.
+- No pstore record (`/sys/fs/pstore/` empty), no `/var/crash`, no coredump,
+  no kernel panic/OOM/watchdog message, `vcgencmd get_throttled` = `0x0`,
+  `/sys/class/watchdog/watchdog0/bootstatus` = 0. The Pi has **no RTC**, so
+  timestamps are ~6 min skewed until NTP sync — do not read the breadcrumb
+  clock as exact.
+- tty1 uses `agetty --autologin pigpulse`, so a `seat0` session at boot is
+  **automated** and is not evidence of a manual reset.
+
 ---
 
 ## 1. HARD RULES
@@ -576,7 +679,7 @@ labels stale telemetry honestly; see
 > Read this section before assuming anything connects.
 
 ```
-  ┌────────── PI EDGE (standalone AP "PigPulse", 192.168.69.0/24, NO WAN) ──────────┐
+  ┌────────── PI EDGE (AP "PigPulse" 192.168.69.0/24, WAN via wlan1/eth1) ──────────┐
   │                                                                                │
   │  MLX90640 thermal ──I2C──► thermal-pi :8080 (HTTPS) ──► phone browser          │
   │                              ▲                    │                            │
@@ -621,10 +724,16 @@ is why the capstone felt broken while every individual service was green.
                                                                           PB(cloud) ──► Expo app
 ```
 
-**Why the worker runs on the LAPTOP:** the Pi AP has no WAN. Tailscale cannot
-help — every node must reach the coordination server over the public internet,
-so a node with no internet cannot enrol. The Pi can only ever be the server.
-The laptop joins the PigPulse AP and pulls.
+**Why the worker runs on the LAPTOP (re-worded 2026-11-29):** this paragraph was
+written when the Pi AP had no WAN. **Measured 2026-11-29: the Pi now has WAN**
+— primary `wlan1 192.168.254.110/24` via the farm router `192.168.254.254`
+(metric 50), fallback `eth1 10.42.0.28/24` via the laptop tether `10.42.0.1`
+(metric 100); `ping 8.8.8.8` → 20–25 ms, 0 % loss on both paths; `tailscale0
+100.69.139.63` remains enrolled. The worker nevertheless stays on the laptop
+**by design**: the laptop owns `~/.config/pigpulse/sync.env` and has the stable
+upstream, so the sync does not inherit the Pi's own WAN's flakiness (the Pi's
+uplink is a phone tether that re-enumerated at 20:39 on 2026-11-29). The phone
+still reads the **cloud** PocketBase.
 
 **Delivery semantics: at-least-once.** A source row is marked `synced=true`
 only *after* the cloud insert succeeds, so a crash mid-batch re-sends rather
@@ -697,6 +806,22 @@ Live schema lives in `v3-mqtt-pocketbase/deploy/pocketbase/bin/pb_migrations/`.
 **Current state (measured 2026-09-30; SUPERSEDED — see §0.2):** the Pi is an island. It runs hostapd
 + dnsmasq and serves `192.168.69.0/24`, with **no uplink and no WAN**. `ping
 192.168.69.1` gave 100% packet loss and the Pi is absent from the tailnet.
+
+**Current state (re-measured 2026-11-29 — the Pi HAS WAN):** the island is gone.
+Measured on the live Pi:
+
+- `wlan1 192.168.254.110/24` — STA on the farm router `192.168.254.254`, **default
+  route metric 50 (primary WAN)**.
+- `eth1 10.42.0.28/24` — laptop USB tether, default route metric 100 (fallback).
+- `ping 8.8.8.8` → **20–25 ms, 0 % loss** on both paths.
+- `tailscale0 100.69.139.63` is enrolled; `pigpulse-uplink-split.service` and
+  `pigpulse-router.service` are enabled **and active** (router mode is live, §8).
+- The legacy `pigpulse-wan-sta` / `pigpulse-wan-ap-conf` units are disabled +
+  inactive — do not re-enable them.
+
+What has **not** changed: there is still **no inbound path** into the AP from
+the internet (NAT is outbound-only, no port forwards). Remote access is
+Tailscale or the laptop tether.
 
 **Tailscale is not a solution on its own.** Every tailnet node must reach the
 coordination server over the public internet, so a node with no internet cannot
@@ -1360,29 +1485,33 @@ than falling back to a default. `.husky/pre-commit` blocks keys/JWTs/PEMs.
 ## 6. KNOWN OPEN ITEMS
 
 > Re-verified 2026-10-29 in a full Q&A review with Master.
+> **Rows 1, 5, 7, 11, 12, 18 were re-measured on 2026-11-29 and row 20 is new**
+> — see §0.11 for the evidence ledger. Anything not listed as re-measured below
+> still carries its 2026-10-29 state.
 
 | # | Item | State |
 |---|---|---|
-| 1 | Pi ↔ cloud sync | ⚠️ **built** 2026-09-29 — see §2.1. **Never tested end-to-end.** Still needs `sync.env` on the laptop and a first real run against Pi data |
+| 1 | Pi ↔ cloud sync | ✅ **verified end-to-end 2026-11-29.** `~/.config/pigpulse/sync.env` present on the laptop (mode 600); `pigpulse-cloud-sync.service` active; every pass logs `sent=N failed=0` (observed `sent:500 failed:0`, then `sent:11 failed:0`). Measured row counts: Pi `telemetry` = **1,553,165** → cloud `telemetry` = **1,566,511**; cloud `/api/health` = 200. **The sync is not the gap — `devices`/`pigs` are, because `cloud_sync.py` skips them by design. See row 20.** |
 | 1b | Pi PocketBase now bound to `192.168.69.1` | ✅ so the laptop can read it. Anything on the AP can reach the admin API — the password is mandatory for that reason |
 | 2 | `setup_pocketbase.py` stale vs migrations | still stale — use `pb_migrations/`, not that script |
 | 3 | `deploy/systemd/` empty — laptop units unversioned | not done |
 | 4 | Camera RTSP creds hard-coded in source | not moved |
-| 5 | LWT/`status` topic missing from ESP32-S3 firmware | `devices` rows go stale |
+| 5 | LWT/`status` topic missing from ESP32-S3 firmware | ⚠️ **still absent in the firmware** — the board publishes no LWT and no `status` topic. **Mitigated on the bridge side 2026-11-29:** `local_bridge.reconcile_devices()` rewrites the `devices` collection every 30 s and flips any row unheard for >300 s to `offline`. Measured on the Pi PocketBase: `esp32-001`/`esp32-002` → `offline` (lastSeen 2026-09-02), `s3-mic-01`/`pi-thermal-01` → `online` (lastSeen 2026-11-29 14:42:47/48). The firmware-side LWT is still the correct long-term fix. |
 | 6 | `pig/+/audio` has no publisher | orphaned contract |
-| 7 | **Pi has no WAN.** AP is an isolated island. Tailscale cannot help on its own — see §2.4 | blocks all remote access. Router mode armed and inert (§8) — any upstream will activate it |
+| 7 | ~~Pi has no WAN~~ | ✅ **the Pi HAS WAN — measured 2026-11-29.** Default routes: `wlan1 192.168.254.110/24` via farm router `192.168.254.254`, **metric 50 (primary)**; `eth1 10.42.0.28/24` via laptop tether `10.42.0.1`, metric 100 (fallback). `ping 8.8.8.8` → 20–25 ms, 0 % loss on both paths. `pigpulse-uplink-split.service` (split radio) and `pigpulse-router.service` (NAT/forward) are enabled **and active**; the legacy `pigpulse-wan-sta` / `pigpulse-wan-ap-conf` units are disabled + inactive. Router mode is **live, not inert** (§8). `tailscale0 100.69.139.63` remains enrolled. |
 | 8 | TLS cert has no `192.168.69.1` SAN | ✅ **fixed** 2026-09-30 — the generator already handled it (it had just never been run). Cert is valid to 2029-01-02. The phone must re-accept it once, fingerprint changed |
 | 9 | **No `/cctv` route exists in the gateway** | ⚠️ **partly wrong**. The *Pi's* `/cctv` route **does** exist (`web_server.py`, proxies to `127.0.0.1:8091`). The gap is the **laptop's** OpenResty gateway only. The MJPEG server is now loopback-only (2026-09-30), which is safe *because* thermal-pi proxies it |
 | 10 | **`cloud_sync.py` cannot carry live video** | design gap — see §2.4. It syncs PocketBase *records* on an interval, not a stream |
-| 11 | **`PB_PASSWORD` unknown** — bcrypt, unrecoverable | 🔴 **still blocks the bridge** (confirmed 2026-10-29). `/etc/pigpulse/bridge.env` exists with `PB_EMAIL=admin@pigpulse.local` and a blank password. The bridge now *refuses to start* without it, by design. Reset with `~/pocketbase/pocketbase admin create admin@pigpulse.local <new>` (v0.22 uses `admin`, not `superuser`) |
-| 12 | **MLX90640 I²C** | ⚠️ **intermittent** — was dead (EIO) after 2026-09-28, recovered by 2026-10-13 (thermal live at ~2 FPS per §1). Master confirms working as of 2026-10-29. Run `thermal_doctor.py --fix` if it drops again. A 2026-11-17 sample read ~1.98 FPS / valid frame over MQTT **after** a transient I²C `Remote I/O error` the same day — **recovered, not fixed** (§0.9). **Archive working state per R8 after next confirmed session** |
+| 11 | **`PB_PASSWORD` unknown** — bcrypt, unrecoverable | ✅ **superseded 2026-11-29 — the bridge runs.** `/etc/pigpulse/bridge.env` (root-only, mode 600) now carries a working `PB_EMAIL`/`PB_PASSWORD`; `pigpulse-bridge.service` is active, writes `telemetry`/`alerts`/`devices` to the Pi PocketBase, and reconciles device rows. **Never print the password into docs, logs or chat.** |
+| 12 | **MLX90640 I²C** | ⚠️ **still intermittent — measured 2026-11-29.** The corrupt-frame guard is firing every ~7–16 min (implausible centre readings of 580–613 °C are **rejected**, not published); between events the feed is plausible and live. The 2026-11-29 recovery happened with **no deploy** (the sensor/calibration block self-recovered), so the underlying bus instability is **not fixed**. A concurrent session diagnosed an **SMBus file-descriptor leak** — the vendored `Mlx9064x` driver opens `smbus2.SMBus(channel)` and then raises, leaking the FD (**+1 FD measured on the Pi**) — and is mid-fix in `mlx_reader.py` / `web_server.py`; that work is **not deployed** and the Pi still runs the older `web_server.py` (`89ffa34`). Run `thermal_doctor.py --fix` if it drops again. **Archive working state per R8 after next confirmed session** |
 | 13 | ESP32-S3 USB | ✅ **fixed** 2026-10-13 — USB accessible, firmware flashed and verified. Older "WEDGED" notes are historical (§1). Known-good binary archived in `KNOWN_GOOD.md` |
 | 14 | **Two SD cards in circulation** | 🔴 **still unlabeled** (confirmed 2026-10-29). See §2.5. Always confirm which card is booted before diagnosing |
 | 15 | `pigpulse-cloud-sync.service` is a dead copy in the Pi image | not enabled (correct) but has `User=solrahk` + `/home/solrahk/...` paths and a non-optional `EnvironmentFile=`. It belongs to the laptop only |
 | 16 | Desktop services on an edge box | `cups`, `wayvnc`, `bluetooth`, `lightdm` all enabled on the AP. `wayvnc` is now configured for TigerVNC (`enable_pam=false`, `password=…`, `allow_broken_crypto=true`) because **DES auth does not work with PAM** |
 | 17 | AP passphrase is `capstone`, broker `allow_anonymous true` | known open. Fine for a barn, but these two plus loopback-only CCTV are the whole exposure surface |
-| 18 | **Tapo SD recording cannot be armed or read app-less** | 🔴 open — management API needs the cloud-owner password (a friend's account). Full measured picture in **§8**. Offload pipeline is built and live (no-op until a credential exists) |
+| 18 | **Tapo SD recording cannot be armed or read app-less** | 🔴 open — management API needs the cloud-owner password (a friend's account). Full measured picture in **§8**. The **Pi-side RTSP recorder → Google Drive** path is now live and verified independently of the Tapo cloud: **82 objects / 13,963,178,015 bytes, MD5 82/82 identical** at `gpdrive:PigPulse/cctv-pi-recs/pinned-20261124-20261127`. The **Tapo's own SD card** is still unreadable without the owner credential. |
 | 19 | **Camera SD card is dying** — kernel-confirmed FAT read failures; caused the recorder wedge (137 blank shells) | ✅ **salvaged 2026-10-21: all 87 finalized clips archived** at `backend/recordings/sdcard-archive-20261021/` (~25 GB, playability verified from archive; the 137 shells held no data — 0xFF throughout). **Card retired — never reuse. Replace with an endurance-rated microSD before runbook Phase 4** |
+| 20 | **`devices` / `pigs` are never synced to the cloud** | 🔴 **found 2026-11-29.** `backend/workers/cloud_sync.py` syncs only `("telemetry", "alerts", "audio_events")` — `devices` and `pigs` carry no `synced` column, so they are skipped by design (source line 75). Measured: Pi `devices` = **4 rows** (2 online with live `lastSeen`, 2 correctly `offline`), cloud `devices` = **2 stale rows** (`s3-mic-01` `lastSeen=0`; `pi-thermal-01` `offline` since 2026-10-15). The mobile app reads `devices` from the cloud PB (`frontend/mobile_app/src/utils/pocketbase-data.ts`), so **the phone's device list is stale even though telemetry flows**. Fix = a `devices` upsert in `cloud_sync.py`, or point the app at the Pi PB. |
 
 ---
 
