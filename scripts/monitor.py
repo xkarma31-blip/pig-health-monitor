@@ -158,23 +158,42 @@ def fetch_onedrive():
             iframe = page.frame_locator('#WacFrame_Word_0')
             page.wait_for_timeout(9000)  # let Word Online finish hydrating
             
-            seen = {}
-            for _ in range(30):
+            seen = []
+            seen_keys = set()
+
+            def collect():
                 pages = iframe.locator('div.Page')
-                count = pages.count()
-                for i in range(count):
+                for i in range(pages.count()):
                     try:
                         text = pages.nth(i).inner_text(timeout=6000)
-                        if text.strip():
-                            key = text[:100].strip()
-                            if key not in seen:
-                                seen[key] = text.strip()
                     except Exception:
-                        pass
+                        continue
+                    key = re.sub(r'\s+', ' ', text).strip()[:120]
+                    if len(key) > 40 and key not in seen_keys:
+                        seen_keys.add(key)
+                        seen.append(text.strip())
+
+            collect()
+            for _ in range(200):
                 page.keyboard.press("PageDown")
-                page.wait_for_timeout(400)
-            
-            full_text = "\n\n".join(seen[k] for k in sorted(seen))
+                page.wait_for_timeout(200)
+                collect()
+            # Jump to the true end so the tail (references, later chapters) is captured
+            try:
+                page.keyboard.press("End")
+                page.wait_for_timeout(4000)
+                collect()
+            except Exception:
+                pass
+
+            full_text = "\n\n".join(seen)
+            # Persist the raw extraction for auditing / offline re-analysis
+            try:
+                os.makedirs("/tmp/pigpulse_full", exist_ok=True)
+                with open("/tmp/pigpulse_full/onedrive_raw.txt", "w") as fh:
+                    fh.write(full_text)
+            except Exception:
+                pass
             ctx.close()
             
             if len(full_text) < 500:
@@ -310,7 +329,7 @@ def main():
         if r["text"]:
             # For OneDrive manuscript (long), show more + extract structure
             if key == "onedrive" and len(r["text"]) > 5000:
-                limit = 8000
+                limit = 20000
                 # Extract chapter/section headers for structure summary
                 headers = re.findall(r'(?m)^(?:CHAPTER|Chapter|CHPTR|Chptr|ABSTRACT|Abstract|INTRODUCTION|Introduction|METHODOLOGY|Methodology|RESULTS|Results|DISCUSSION|Discussion|CONCLUSION|Conclusion|ACKNOWLEDGEMENT|Acknowledgement|TABLE OF CONTENTS|Table of Contents|REVIEW OF RELATED LITERATURE|Review of Related Literature|CONCEPTUAL FRAMEWORK|Conceptual Framework|SYSTEM ARCHITECTURE|System Architecture)\s*(.*)$', r["text"])
                 if headers:
