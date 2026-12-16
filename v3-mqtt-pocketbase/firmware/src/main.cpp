@@ -21,6 +21,7 @@
 #include "ThermalCamera.h"
 #include "AcousticSignature.h"
 #include "ThermalIdentification.h"
+#include "MqttPacketBudget.h"
 #include <mbedtls/base64.h>
 
 // ── Configuration ─────────────────────────────────────────────
@@ -48,6 +49,7 @@ ThermalID identify;
 
 WiFiClient wifiClient;
 PubSubClient mqtt(wifiClient);
+bool mqttPacketBufferReady = false;
 
 // ── Timing and State ──────────────────────────────────────────
 
@@ -301,7 +303,7 @@ void ThermalTask(void *pvParameters) {
 
         // Build telemetry JSON
         char telemetryJson[2048];
-        snprintf(telemetryJson, sizeof(telemetryJson),
+        const int telemetryBytes = snprintf(telemetryJson, sizeof(telemetryJson),
           "{\"temperature\":%.2f,"
           "\"bodyTemp\":%.2f,"
           "\"pigId\":\"%s\","
@@ -326,7 +328,22 @@ void ThermalTask(void *pvParameters) {
           healthStatus.c_str(),
           millis() / 1000);
 
-        mqtt.publish(telemetryTopic().c_str(), telemetryJson);
+        const String telemetryTopicName = telemetryTopic();
+        if (telemetryBytes < 0) {
+          Serial.println("[MQTT] Telemetry serialization failed");
+        } else if (telemetryBytes >= static_cast<int>(sizeof(telemetryJson))) {
+          Serial.printf("[MQTT] Telemetry dropped: JSON truncated (%d bytes)\n",
+                        telemetryBytes);
+        } else if (!mqttPacketBufferReady) {
+          Serial.println("[MQTT] Telemetry dropped: packet buffer unavailable");
+        } else if (
+            !PigPulse::canPublishMqtt(telemetryTopicName.c_str(),
+                                       static_cast<size_t>(telemetryBytes))) {
+          Serial.printf("[MQTT] Telemetry dropped: packet budget exceeded (topic=%u, payload=%d)\n",
+                        telemetryTopicName.length(), telemetryBytes);
+        } else if (!mqtt.publish(telemetryTopicName.c_str(), telemetryJson)) {
+          Serial.println("[MQTT] Telemetry publish failed");
+        }
 
         // Alert if fever
         if (currentTemp >= FEVER_WARNING) {
@@ -382,7 +399,10 @@ void setup() {
   // Initialize MQTT
   mqtt.setServer(MQTT_BROKER_IP, MQTT_BROKER_PORT);
   mqtt.setCallback(onMqttMessage);
-  mqtt.setBufferSize(4096);  // For large telemetry payloads
+  mqttPacketBufferReady = mqtt.setBufferSize(PigPulse::kMqttPacketBufferBytes);
+  if (!mqttPacketBufferReady) {
+    Serial.println("[MQTT] ERROR: unable to allocate telemetry packet buffer");
+  }
   connectMqtt();
   
   // Initialize I2S for microphones
