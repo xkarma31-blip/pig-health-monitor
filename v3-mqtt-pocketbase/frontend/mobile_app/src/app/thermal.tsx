@@ -32,8 +32,7 @@ export default function ThermalScreen() {
             style={[styles.backBtn, { backgroundColor: colors.surface, borderRadius: radius.md }]}
             activeOpacity={0.85}
             onPress={goBack}
-            accessibilityRole="button"
-            accessibilityLabel="Back to home"
+            accessibilityRole="button" accessibilityLabel="Go back to previous screen"
             accessibilityHint="Closes the thermal view"
           >
             <ChevronLeftIcon size={18} color={colors.textPrimary} />

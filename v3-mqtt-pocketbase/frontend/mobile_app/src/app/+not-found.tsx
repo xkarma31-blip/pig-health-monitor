@@ -11,7 +11,7 @@ export default function NotFoundScreen() {
     <>
       <Stack.Screen options={{ title: 'Page Not Found', headerShown: false }} />
       <View style={[styles.container, { backgroundColor: colors.bg }]}>
-        <Text style={styles.emoji} accessibilityLabel="Lost pig emoji">🐷❓</Text>
+        <Text style={styles.emoji} accessibilityLabel="Illustration of a lost pig">🐷❓</Text>
         <Text
           style={[styles.title, { color: colors.accent }]}
           accessibilityRole="header"
@@ -24,8 +24,7 @@ export default function NotFoundScreen() {
         <TouchableOpacity
           style={[styles.button, { backgroundColor: colors.accent }]}
           onPress={() => router.replace('/')}
-          accessibilityRole="button"
-          accessibilityLabel="Go back to home"
+          accessibilityRole="button" accessibilityLabel="Go back to home screen"
           accessibilityHint="Navigates to the main dashboard"
         >
           <Text style={[styles.buttonText, { color: colors.onAccent }]}>

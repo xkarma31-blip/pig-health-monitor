@@ -31,6 +31,19 @@ export type KindClass = {
   token: string;
 };
 
+export type AlertEvidence = {
+  thermalFrameB64?: string;
+  thermalFrameFile?: string;
+  thermalCenterC?: number;
+  thermalMaxC?: number;
+  thermalMinC?: number;
+  thermalVerdict?: string;
+  coughClipPath?: string;
+  p?: number;
+  site?: string;
+  sourceTs?: number;
+};
+
 export type AlertItem = {
   id: string;
   status: AlertStatus;
@@ -42,6 +55,8 @@ export type AlertItem = {
   message: string;
   /** Optional capture frame (data URL or URL) captured when the alert fired. */
   frame?: string;
+  /** The exact saved measurement that caused the alert. */
+  evidence?: AlertEvidence;
 };
 
 const SEVERITY_MAP: Record<string, AlertStatus> = {
@@ -123,6 +138,27 @@ export function alertMessage(record: Record<string, unknown>): string {
   return token ? `${token} event recorded` : 'Alert recorded';
 }
 
+function evidenceFrom(record: Record<string, unknown>): AlertEvidence | undefined {
+  const text = (key: string): string | undefined =>
+    typeof record[key] === 'string' && String(record[key]).trim() ? String(record[key]) : undefined;
+  const num = (key: string): number | undefined =>
+    typeof record[key] === 'number' && Number.isFinite(record[key]) ? record[key] as number : undefined;
+  const evidence: AlertEvidence = {
+    thermalFrameB64: text('thermalFrameB64'),
+    thermalFrameFile: text('thermalFrameFile'),
+    thermalCenterC: num('thermalCenterC'),
+    thermalMaxC: num('thermalMaxC'),
+    thermalMinC: num('thermalMinC'),
+    thermalVerdict: text('thermalVerdict'),
+   coughClipPath: text('coughClipPath'),
+    p: num('p'),
+    site: text('site'),
+    sourceTs: num('sourceTs'),
+  };
+  const evidenceAny = Object.values(evidence).some((v) => v !== undefined);
+  return evidenceAny ? evidence : undefined;
+}
+
 export function mapAlert(id: string, record: Record<string, unknown>): AlertItem {
   const severity = classifySeverity(record.severity ?? record.level ?? record.status);
   const kind = classifyKind(record.type ?? record.source);
@@ -136,5 +172,6 @@ export function mapAlert(id: string, record: Record<string, unknown>): AlertItem
     severityRecognized: severity.recognized,
     message: alertMessage(record),
     frame: typeof record.frame === 'string' && record.frame.trim() ? record.frame : undefined,
+    evidence: evidenceFrom(record),
   };
 }

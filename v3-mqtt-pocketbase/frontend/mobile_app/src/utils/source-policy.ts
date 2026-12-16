@@ -281,17 +281,33 @@ export function deriveThermalBaseFromPb(
 export function derivePortalThermalBaseFromPb(pbBase: string): DeriveThermalResult {
   const parsed = parseHttpBase(pbBase);
   if (!parsed.ok) return { ok: false, reason: parsed.reason };
-  const authority = parsed.parsed.isIpv6
-    ? `[${parsed.parsed.host}]`
-    : parsed.parsed.host;
+  const p = parsed.parsed;
+  // A public HTTPS tunnel exposes the console at /live on the same host
+  // (measured 2026-11-30: /live/health, /live/esp/status, /live/ambient and
+  // /live/cctv?snapshot=1 all answer through the Funnel). The port-80 /api/pi
+  // proxy only exists on the Pi's own LAN, so forcing it here would leave a
+  // remote phone with working PocketBase but dead thermal/CCTV/mic panels.
+  if (p.scheme === 'https') {
+    return {
+      ok: true,
+      parsed: {
+        url: `${p.url}/live`,
+        scheme: 'https',
+        host: p.host,
+        port: 443,
+        isIpv6: p.isIpv6,
+      },
+    };
+  }
+  const authority = p.isIpv6 ? `[${p.host}]` : p.host;
   return {
     ok: true,
     parsed: {
       url: `http://${authority}/api/pi`,
       scheme: 'http',
-      host: parsed.parsed.host,
+      host: p.host,
       port: 80,
-      isIpv6: parsed.parsed.isIpv6,
+      isIpv6: p.isIpv6,
     },
   };
 }

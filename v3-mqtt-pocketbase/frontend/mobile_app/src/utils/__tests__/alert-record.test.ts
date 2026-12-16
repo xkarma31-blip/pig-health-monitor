@@ -93,6 +93,30 @@ expectEq(typeDisplay(unknownTyped), 'Unknown · banana', 'unknown type display k
 expectEq(typeDisplay(unknownTyped).includes('banana'), true, 'unrecognised raw token is visible');
 expectEq(typeDisplay(mapAlert('a4', {})), 'Unknown', 'missing type display has no raw token');
 
+// ── evidence mapping ────────────────────────────────────────────────
+const evidenced = mapAlert('a5', {
+  type: 'THERMAL_EVIDENCE',
+  severity: 'CRITICAL',
+  message: 'THERMAL EVIDENCE — unassigned centre 40.1C (FEVER)',
+  thermalFrameB64: 'AAAA',
+  thermalFrameFile: '20261208/081234.csv.gz',
+  thermalCenterC: 40.1,
+  thermalMaxC: 41.2,
+  thermalMinC: 35.5,
+  thermalVerdict: 'FEVER',
+  coughClipPath: '',
+  p: 0.43,
+  site: 'barn',
+  sourceTs: 1796687123000,
+});
+expectEq(evidenced.evidence?.thermalFrameFile, '20261208/081234.csv.gz', 'evidence keeps saved frame filename');
+expectEq(evidenced.evidence?.thermalCenterC, 40.1, 'evidence keeps centre temperature');
+expectEq(evidenced.evidence?.thermalVerdict, 'FEVER', 'evidence keeps verdict');
+expectEq(evidenced.evidence?.p, 0.43, 'evidence keeps cough score');
+expectEq(evidenced.evidence?.site, 'barn', 'evidence keeps site');
+expectEq(evidenced.evidence?.coughClipPath, undefined, 'empty clip path stays missing');
+expectEq(mapAlert('a6', { type: 'COUGH' }).evidence, undefined, 'no evidence fields means no evidence object');
+
 if (failures > 0) {
   report(`${failures} alert-record assertion(s) failed`);
   process.exit(1);

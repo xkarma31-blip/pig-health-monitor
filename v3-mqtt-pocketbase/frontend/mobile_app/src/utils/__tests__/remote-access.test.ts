@@ -2,7 +2,7 @@
  * Behavioral tests for local-first remote access selection.
  * Plain import-time assertions, same convention as source-policy.test.ts.
  */
-import { chooseAccessSource } from '../source-policy';
+import { chooseAccessSource, derivePortalThermalBaseFromPb } from '../source-policy';
 
 let failures = 0;
 let checks = 0;
@@ -78,6 +78,32 @@ expectEq(
   chooseAccessSource({ mode: 'remote', localBase: local, remoteBase: '', localReachable: true, remoteReachable: true }).kind,
   'offline',
   'remote mode without config is offline',
+);
+
+// A public HTTPS tunnel PB must derive a thermal base the tunnel actually
+// serves. The Pi's Funnel mounts the console at /live (measured 2026-11-30:
+// /live/health, /live/esp/status, /live/ambient and /live/cctv all 200).
+// The old derivation forced http://<host>/api/pi, which only exists on the LAN.
+const publicPb = 'https://pigpulse-pi.tail2a25b0.ts.net';
+const funnelDerived = derivePortalThermalBaseFromPb(publicPb);
+expectEq(funnelDerived.ok, true, 'public tunnel derives a thermal base');
+expectEq(
+  funnelDerived.ok ? funnelDerived.parsed.url : null,
+  `${publicPb}/live`,
+  'public tunnel uses its /live mount',
+);
+expectEq(
+  funnelDerived.ok ? funnelDerived.parsed.scheme : null,
+  'https',
+  'public tunnel keeps HTTPS',
+);
+
+// The LAN path must keep the portal's plain-HTTP proxy.
+const lanDerived = derivePortalThermalBaseFromPb(local);
+expectEq(
+  lanDerived.ok ? lanDerived.parsed.url : null,
+  'http://192.168.69.1/api/pi',
+  'LAN PB still uses the portal proxy',
 );
 
 if (failures === 0) {

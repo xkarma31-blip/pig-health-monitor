@@ -16,10 +16,17 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Image, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { useTheme } from '../theme';
 import { pbList } from '../utils/pocketbase';
+import { ThermalLiveView } from './ThermalLiveView';
 
-/** Fever / hyperthermia thresholds the Pi evaluates against (see thermal-pi/config.py). */
-const FEVER_C = 40.0;
-const HYPERTHERMIA_C = 41.0;
+/**
+ * Fever / hyperthermia thresholds the Pi evaluates against (see thermal-pi/config.py).
+ * These are SKIN temperatures, not rectal ones: the camera reads the ear base,
+ * which sits several degrees below core. Keep in step with PIG_TEMP_FEVER /
+ * PIG_TEMP_HYPERTHERMIA — the app must not tell a farmer a different number
+ * from the one the device actually used.
+ */
+const FEVER_C = 37.5;
+const HYPERTHERMIA_C = 39.5;
 
 export interface AlertDetailProps {
   /** The raw PocketBase alert record. */
@@ -73,6 +80,28 @@ export function AlertDetail({ alert, visible, onClose }: AlertDetailProps) {
     return typeof f === 'string' && f.trim() ? f : '';
   }, [alert]);
 
+  // The exact stored measurement that caused this alert. Missing fields stay
+  // missing — the UI must not invent evidence.
+  const evidence = useMemo(() => {
+    const rec = alert ?? {};
+    const text = (k: string): string | undefined =>
+      typeof rec[k] === 'string' && String(rec[k]).trim() ? String(rec[k]) : undefined;
+    const num = (k: string): number | undefined =>
+      typeof rec[k] === 'number' && Number.isFinite(rec[k]) ? rec[k] as number : undefined;
+    return {
+      thermalFrameB64: text('thermalFrameB64'),
+      thermalFrameFile: text('thermalFrameFile'),
+      thermalCenterC: num('thermalCenterC'),
+      thermalMaxC: num('thermalMaxC'),
+      thermalMinC: num('thermalMinC'),
+      thermalVerdict: text('thermalVerdict'),
+      coughClipPath: text('coughClipPath'),
+      p: num('p'),
+      site: text('site'),
+      sourceTs: num('sourceTs'),
+    };
+  }, [alert]);
+
   const timestamp = useMemo(() => {
     const t = alert?.timestamp;
     if (typeof t !== 'number') return null;
@@ -115,6 +144,7 @@ export function AlertDetail({ alert, visible, onClose }: AlertDetailProps) {
   const cause = explainAlertCause(alert);
   const message = String(alert.message ?? '');
   const type = String(alert.type ?? '');
+  const hasEvidence = Object.values(evidence).some((v) => v !== undefined);
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
@@ -225,6 +255,55 @@ export function AlertDetail({ alert, visible, onClose }: AlertDetailProps) {
                   No camera frame was captured for this alert.
                 </Text>
               </View>
+            )}
+
+            {/* The saved measurement that actually caused this alert */}
+            {hasEvidence ? (
+              <View style={{ marginTop: spacing.md }}>
+                <Text style={[typography.bodySmall, { color: colors.textSecondary, fontSize: 16, marginBottom: 6 }]}>
+                  EVIDENCE — EXACT CAUSE
+                </Text>
+                {evidence.thermalFrameB64 ? (
+                  <ThermalLiveView
+                    base64Frame={evidence.thermalFrameB64}
+                    width={320}
+                    height={200}
+                  />
+                ) : null}
+                {evidence.thermalCenterC !== undefined ? (
+                  <Text style={[typography.bodySmall, { color: colors.textPrimary, fontSize: 16, lineHeight: 22, marginTop: 6 }]}>
+                    {`Thermal centre ${evidence.thermalCenterC}°C`}
+                    {evidence.thermalMaxC !== undefined ? ` · max ${evidence.thermalMaxC}°C` : ''}
+                    {evidence.thermalMinC !== undefined ? ` · min ${evidence.thermalMinC}°C` : ''}
+                    {evidence.thermalVerdict ? ` · ${evidence.thermalVerdict}` : ''}
+                  </Text>
+                ) : null}
+                {evidence.thermalFrameFile ? (
+                  <Text style={[typography.bodySmall, { color: colors.textMuted, fontSize: 16, lineHeight: 22 }]}>
+                    {`Saved frame: ${evidence.thermalFrameFile}`}
+                  </Text>
+                ) : null}
+                {evidence.coughClipPath ? (
+                  <Text style={[typography.bodySmall, { color: colors.textPrimary, fontSize: 16, lineHeight: 22, marginTop: 6 }]}>
+                    {`Cough clip: ${evidence.coughClipPath}`}
+                    {evidence.p !== undefined ? ` · p=${evidence.p}` : ''}
+                  </Text>
+                ) : evidence.p !== undefined ? (
+                  <Text style={[typography.bodySmall, { color: colors.textPrimary, fontSize: 16, lineHeight: 22, marginTop: 6 }]}>
+                    {`Cough score p=${evidence.p}`}
+                  </Text>
+                ) : null}
+                {evidence.site || evidence.sourceTs ? (
+                  <Text style={[typography.bodySmall, { color: colors.textMuted, fontSize: 16, lineHeight: 22, marginTop: 4 }]}>
+                    {evidence.site ? `Site: ${evidence.site}` : ''}
+                    {evidence.sourceTs ? ` · Source time: ${new Date(evidence.sourceTs).toLocaleString()}` : ''}
+                  </Text>
+                ) : null}
+              </View>
+            ) : (
+              <Text style={[typography.bodySmall, { color: colors.textMuted, fontSize: 16, marginTop: spacing.md }]}>
+                No pinned measurement was stored with this alert. The camera frame above is context only.
+              </Text>
             )}
 
             {/* Device context around the alert */}

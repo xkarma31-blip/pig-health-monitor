@@ -56,7 +56,9 @@ export const SETUP_DEFAULTS: FarmerSetup = {
   soundEnabled: false,
   accessMode: 'auto',
   lanPbUrl: '',
-  remotePbUrl: 'http://100.69.139.63:8090',
+  // Public Funnel — works from any network with NO Tailscale client on the
+  // phone (measured 2026-11-30: /api/health 200 through the ts.net host).
+  remotePbUrl: 'https://pigpulse-pi.tail2a25b0.ts.net',
 };
 
 /** Well-known local candidates the Scan button probes (`/api/health` on each). */
