@@ -1,0 +1,664 @@
+{
+  "validation": {
+    "tests": 11,
+    "frames_checked": 11902,
+    "count_mismatches": 0,
+    "verdict_mismatches": 0,
+    "raw_frames_written": 0
+  },
+  "thermal_occupancy": {
+    "by_verdict": {
+      "HYPERTHERMIA": {
+        "n": 503,
+        "empty": 414,
+        "empty_pct": 82.3,
+        "ci95": [
+          78.7,
+          85.4
+        ],
+        "edge_mean": 42.16,
+        "interior_mean": 38.97
+      },
+      "FEVER": {
+        "n": 2304,
+        "empty": 432,
+        "empty_pct": 18.8,
+        "ci95": [
+          17.2,
+          20.4
+        ],
+        "edge_mean": 37.33,
+        "interior_mean": 37.34
+      },
+      "SUSPECT": {
+        "n": 2144,
+        "empty": 50,
+        "empty_pct": 2.3,
+        "ci95": [
+          1.8,
+          3.1
+        ],
+        "edge_mean": 36.07,
+        "interior_mean": 37.24
+      },
+      "NORMAL": {
+        "n": 6951,
+        "empty": 549,
+        "empty_pct": 7.9,
+        "ci95": [
+          7.3,
+          8.6
+        ],
+        "edge_mean": 36.02,
+        "interior_mean": 36.98
+      }
+    },
+    "wilcoxon_p": 1.6170427533186416e-83,
+    "median_edge_minus_interior": [
+      3.1699999999999946,
+      [
+        3.1000000000000014,
+        3.3200000000000003
+      ]
+    ],
+    "chi2": 2417.1302535200543,
+    "chi2_p": 0.0,
+    "odds_ratio_empty_hyper": [
+      46.778539434823834,
+      [
+        36.87903978841355,
+        59.335377607712395
+      ]
+    ],
+    "mcnemar_p": 0.0,
+    "old_fever": 2807,
+    "new_fever": 35
+  },
+  "cough_metrics": {
+    "aswine_committed": {
+      "tp": 101,
+      "fp": 145,
+      "fn": 102,
+      "tn": 1920,
+      "acc": 0.8910934744268078,
+      "prec": 0.4105691056910569,
+      "rec": 0.4975369458128079,
+      "f1": 0.44988864142538976,
+      "fpr": 0.07021791767554479,
+      "acc_ci": [
+        0.8774250440917107,
+        0.904320987654321
+      ],
+      "f1_ci": [
+        0.3926030697150182,
+        0.5071008432990289
+      ]
+    },
+    "aswine_rebuilt": {
+      "tp": 67,
+      "fp": 40,
+      "fn": 136,
+      "tn": 2025,
+      "acc": 0.9223985890652557,
+      "prec": 0.6261682242990654,
+      "rec": 0.33004926108374383,
+      "f1": 0.432258064516129,
+      "fpr": 0.01937046004842615,
+      "acc_ci": [
+        0.9118165784832452,
+        0.9329805996472663
+      ],
+      "f1_ci": [
+        0.3616873522458629,
+        0.4985167555714124
+      ]
+    },
+    "mapda_committed": {
+      "tp": 0,
+      "fp": 0,
+      "fn": 266,
+      "tn": 2874,
+      "acc": 0.9152866242038217,
+      "prec": 0,
+      "rec": 0.0,
+      "f1": 0.0,
+      "fpr": 0.0,
+      "acc_ci": [
+        0.9050875796178344,
+        0.9248407643312102
+      ],
+      "f1_ci": [
+        0.0,
+        0.0
+      ]
+    },
+    "mapda_rebuilt": {
+      "tp": 4,
+      "fp": 0,
+      "fn": 262,
+      "tn": 2874,
+      "acc": 0.9165605095541401,
+      "prec": 1.0,
+      "rec": 0.015037593984962405,
+      "f1": 0.02962962962962963,
+      "fpr": 0.0,
+      "acc_ci": [
+        0.9070063694267516,
+        0.925796178343949
+      ],
+      "f1_ci": [
+        0.006993006993006993,
+        0.06130857648099024
+      ]
+    }
+  },
+  "weekly_deep_stats": {
+    "weeks": {
+      "W1": {
+        "thermal": {
+          "n": 43678,
+          "center_mean": 35.9,
+          "center_ci": [
+            35.874660979211505,
+            35.92488387746692
+          ],
+          "center_median": 35.78,
+          "center_iqr": [
+            34.67,
+            36.73
+          ],
+          "ambient_mean": 28.41,
+          "ambient_ci": [
+            28.371925425843674,
+            28.446521795869774
+          ],
+          "elevation_mean": 7.49,
+          "elevation_ci": [
+            7.457333617610696,
+            7.520102236824031
+          ],
+          "p05_p95": [
+            31.46,
+            41.33
+          ]
+        },
+        "availability": {
+          "window_min": 10080.0,
+          "uptime_min": 7399.1,
+          "pct": 73.4,
+          "wilson95": [
+            72.5,
+            74.3
+          ],
+          "gap_count": 9,
+          "longest_gap_min": 1362.2,
+          "gap_minutes": [
+            228.5,
+            18.3,
+            1362.2,
+            92.9,
+            1.4,
+            974.1,
+            1.1,
+            1.2,
+            1.3
+          ]
+        },
+        "frames": {
+          "n": 5133,
+          "empty": 805,
+          "empty_pct": 15.7,
+          "empty_wilson95": [
+            14.7,
+            16.7
+          ],
+          "old_verdicts": {
+            "FEVER": 979,
+            "HYPERTHERMIA": 337,
+            "NORMAL": 2913,
+            "SUSPECT": 904
+          },
+          "corrected_verdicts": {
+            "EMPTY_PEN": 805,
+            "FEVER": 25,
+            "HYPERTHERMIA": 1,
+            "NORMAL": 4223,
+            "SUSPECT": 79
+          },
+          "old_fever_confusion": {
+            "a": 26,
+            "b": 1290,
+            "c": 0,
+            "d": 3817,
+            "ppv": 0.0198,
+            "sensitivity": 1.0,
+            "specificity": 0.7474,
+            "mcnemar_p": 0.0
+          }
+        },
+        "alerts": {
+          "cough": 1118,
+          "p_mean": 0.4019,
+          "p_ci": [
+            0.3913062432915921,
+            0.41279835644007157
+          ],
+          "p_median": 0.3493,
+          "p95": 0.7701,
+          "above_2061": 1118,
+          "above_304": 683,
+          "latency_median_ms": 1965.5,
+          "latency_p95_ms": 2483.1,
+          "latency_ci_ms": [
+            1965.0212432915923,
+            2013.58542039356
+          ]
+        }
+      },
+      "W2": {
+        "thermal": {
+          "n": 40627,
+          "center_mean": 38.12,
+          "center_ci": [
+            38.10132437172323,
+            38.13040298323775
+          ],
+          "center_median": 38.24,
+          "center_iqr": [
+            37.37,
+            38.96
+          ],
+          "ambient_mean": 28.37,
+          "ambient_ci": [
+            28.35172568735078,
+            28.38399908312206
+          ],
+          "elevation_mean": 9.75,
+          "elevation_ci": [
+            9.730323504073645,
+            9.76650782115342
+          ],
+          "p05_p95": [
+            35.65,
+            40.42
+          ]
+        },
+        "availability": {
+          "window_min": 10080.0,
+          "uptime_min": 6870.2,
+          "pct": 68.2,
+          "wilson95": [
+            67.2,
+            69.1
+          ],
+          "gap_count": 6,
+          "longest_gap_min": 3061.0,
+          "gap_minutes": [
+            1.2,
+            1.2,
+            9.9,
+            2.2,
+            134.3,
+            3061.0
+          ]
+        },
+        "frames": {
+          "n": 6757,
+          "empty": 637,
+          "empty_pct": 9.4,
+          "empty_wilson95": [
+            8.8,
+            10.1
+          ],
+          "old_verdicts": {
+            "FEVER": 1322,
+            "HYPERTHERMIA": 157,
+            "NORMAL": 4038,
+            "SUSPECT": 1240
+          },
+          "corrected_verdicts": {
+            "EMPTY_PEN": 637,
+            "FEVER": 8,
+            "NORMAL": 4152,
+            "SUSPECT": 1960
+          },
+          "old_fever_confusion": {
+            "a": 8,
+            "b": 1471,
+            "c": 0,
+            "d": 5278,
+            "ppv": 0.0054,
+            "sensitivity": 1.0,
+            "specificity": 0.782,
+            "mcnemar_p": 0.0
+          }
+        },
+        "alerts": {
+          "cough": 1545,
+          "p_mean": 0.4043,
+          "p_ci": [
+            0.39510926213592235,
+            0.4130589757281553
+          ],
+          "p_median": 0.344,
+          "p95": 0.7878,
+          "above_2061": 1545,
+          "above_304": 926,
+          "latency_median_ms": 2000.0,
+          "latency_p95_ms": 2815.8,
+          "latency_ci_ms": [
+            2019.36786407767,
+            2062.8157766990294
+          ]
+        }
+      }
+    },
+    "cross_week_p_mannwhitney": 0.9619378774009252
+  },
+  "alert_effectiveness": {
+    "total_unique_alerts": 3075,
+    "full_export_rows": 1515,
+    "alerts_with_frame": 892,
+    "by_type": {
+      "HYPERTHERMIA": 118,
+      "FEVER": 27,
+      "COUGH": 2821,
+      "MIC_DISCONNECTED": 27,
+      "MIC_RECOVERED": 27,
+      "COUGH_CLASSIFIER_STALLED": 48,
+      "COUGH_RECOVERED": 7
+    },
+    "by_severity": {
+      "critical": 118,
+      "warning": 2848,
+      "CRITICAL": 75,
+      "INFO": 34
+    },
+    "by_week": {
+      "W1": {
+        "alerts": 1172,
+        "types": {
+          "COUGH": 1118,
+          "MIC_DISCONNECTED": 5,
+          "COUGH_CLASSIFIER_STALLED": 41,
+          "MIC_RECOVERED": 4,
+          "COUGH_RECOVERED": 4
+        },
+        "cough": 1118,
+        "p_mean": 0.4019,
+        "p_max": 0.9972,
+        "latency_median_ms": 1965.5,
+        "latency_p95_ms": 2483.1
+      },
+      "W2": {
+        "alerts": 1555,
+        "types": {
+          "COUGH": 1545,
+          "COUGH_CLASSIFIER_STALLED": 5,
+          "MIC_RECOVERED": 2,
+          "COUGH_RECOVERED": 2,
+          "MIC_DISCONNECTED": 1
+        },
+        "cough": 1545,
+        "p_mean": 0.4043,
+        "p_max": 0.9648,
+        "latency_median_ms": 2000.0,
+        "latency_p95_ms": 2815.8
+      },
+      "W3": {
+        "alerts": 5,
+        "types": {
+          "COUGH_CLASSIFIER_STALLED": 2,
+          "MIC_DISCONNECTED": 1,
+          "MIC_RECOVERED": 1,
+          "COUGH_RECOVERED": 1
+        },
+        "cough": 0,
+        "p_mean": null,
+        "p_max": null,
+        "latency_median_ms": null,
+        "latency_p95_ms": null
+      },
+      "OTHER": {
+        "alerts": 343,
+        "types": {
+          "HYPERTHERMIA": 118,
+          "FEVER": 27,
+          "COUGH": 158,
+          "MIC_DISCONNECTED": 20,
+          "MIC_RECOVERED": 20
+        },
+        "cough": 158,
+        "p_mean": 0.4085,
+        "p_max": 0.9781,
+        "latency_median_ms": 2025.0,
+        "latency_p95_ms": 2554.4
+      }
+    },
+    "cough": {
+      "n": 2821,
+      "parsed": 2820,
+      "p_mean": 0.4036,
+      "p_median": 0.3456,
+      "p_p95": 0.7876,
+      "above_02061": 2820,
+      "above_0304": 1697,
+      "latency_median_ms": 1986.0,
+      "latency_p95_ms": 2686.0,
+      "clip_examples": [
+        "20261121/073530_p0.3443.wav",
+        "20261121/084456_p0.3062.wav",
+        "20261121/131040_p0.2298.wav",
+        "20261121/133541_p0.7709.wav",
+        "20261121/135719_p0.2747.wav",
+        "20261121/135847_p0.4682.wav",
+        "20261121/140058_p0.2190.wav",
+        "20261121/140618_p0.4150.wav",
+        "20261121/140857_p0.3194.wav",
+        "20261121/141104_p0.3293.wav"
+      ]
+    },
+    "old_vs_corrected_fever": {
+      "old_pos_new_pos": 35,
+      "old_pos_new_neg": 2772,
+      "old_neg_new_pos": 0,
+      "old_neg_new_neg": 9095,
+      "old_flag_ppv": 0.012468827930174564,
+      "old_flag_sensitivity": 1.0,
+      "old_flag_specificity": 0.7664110558692172
+    }
+  },
+  "source_label": "Generated from saved Pi exports; no device writes.",
+  "refresh_20261216": {
+    "source_label": "laptop PocketBase mirror; read-only, no device writes",
+    "thermal_data_ends": "2026-12-13T10:54:25+08",
+    "mic_data_ends": "2026-12-16T10:23:25+08",
+    "paper_windows": {
+      "Pilot Farm A": {
+        "window_start": "2026-11-21T00:00+0800",
+        "window_end": "2026-11-29T00:00+0800",
+        "window_h": 192.0,
+        "data_end": null,
+        "rows": 56262,
+        "uptime_h": 158.46,
+        "uptime_pct": 82.5,
+        "gap_h": 33.54,
+        "center_mean": 35.4,
+        "ambient_mean": 28.33,
+        "alert_count": 1363,
+        "alert_types": {
+          "COUGH": 1276,
+          "MIC_DISCONNECTED": 24,
+          "MIC_RECOVERED": 23,
+          "COUGH_CLASSIFIER_STALLED": 37,
+          "COUGH_RECOVERED": 3
+        },
+        "cough_count": 1276,
+        "p_mean": 0.4021,
+        "latency_median_ms": null,
+        "thermal_alerts": 0
+      },
+      "Evaluation Farm A": {
+        "window_start": "2026-11-30T00:00+0800",
+        "window_end": "2026-12-06T00:00+0800",
+        "window_h": 144.0,
+        "data_end": null,
+        "rows": 40629,
+        "uptime_h": 114.5,
+        "uptime_pct": 79.5,
+        "gap_h": 29.5,
+        "center_mean": 38.12,
+        "ambient_mean": 28.37,
+        "alert_count": 1555,
+        "alert_types": {
+          "COUGH": 1545,
+          "COUGH_CLASSIFIER_STALLED": 5,
+          "MIC_RECOVERED": 2,
+          "COUGH_RECOVERED": 2,
+          "MIC_DISCONNECTED": 1
+        },
+        "cough_count": 1545,
+        "p_mean": 0.4043,
+        "latency_median_ms": null,
+        "thermal_alerts": 0
+      },
+      "Evaluation Farm B": {
+        "window_start": "2026-12-07T00:00+0800",
+        "window_end": "2026-12-14T00:00+0800",
+        "window_h": 168.0,
+        "data_end": "2026-12-13T10:54+0800",
+        "rows": 28231,
+        "uptime_h": 81.27,
+        "uptime_pct": 48.4,
+        "gap_h": 86.73,
+        "center_mean": 37.22,
+        "ambient_mean": 31.42,
+        "alert_count": 33642,
+        "alert_types": {
+          "COUGH_CLASSIFIER_STALLED": 20,
+          "MIC_DISCONNECTED": 6,
+          "MIC_RECOVERED": 5,
+          "COUGH_RECOVERED": 3,
+          "COUGH": 2992,
+          "THERMAL_EVIDENCE": 30616
+        },
+        "cough_count": 2992,
+        "p_mean": 0.3991,
+        "latency_median_ms": 988.0,
+        "thermal_alerts": 30616
+      },
+      "Evaluation Farm C": {
+        "window_start": "2026-12-14T00:00+0800",
+        "window_end": "2026-12-22T00:00+0800",
+        "window_h": 192.0,
+        "data_end": "2026-12-13T10:54+0800",
+        "rows": 0,
+        "uptime_h": 192.0,
+        "uptime_pct": 100.0,
+        "gap_h": 0,
+        "center_mean": null,
+        "ambient_mean": null,
+        "alert_count": 18,
+        "alert_types": {
+          "COUGH_CLASSIFIER_STALLED": 18
+        },
+        "cough_count": 0,
+        "p_mean": null,
+        "latency_median_ms": null,
+        "thermal_alerts": 0
+      }
+    },
+    "thermal_alarm_replay": {
+      "alerts": 30616,
+      "frames_rescored": 29993,
+      "alerts_without_frame": 623,
+      "old_verdicts": {
+        "HYPERTHERMIA": 79,
+        "FEVER": 30537
+      },
+      "new_verdicts": {
+        "NORMAL": 11597,
+        "SUSPECT": 105,
+        "EMPTY_PEN": 18274,
+        "FEVER": 17
+      },
+      "old_alerting": 30616,
+      "new_alerting": 17,
+      "precision_old": 0.0006,
+      "empty_pen_pct": 60.9,
+      "sun_load_pct": 6.4,
+      "per_day": {
+        "2026-12-08": {
+          "alerts": 3662,
+          "still": 0,
+          "empty": 2982,
+          "sun": 61
+        },
+        "2026-12-09": {
+          "alerts": 5028,
+          "still": 0,
+          "empty": 5028,
+          "sun": 59
+        },
+        "2026-12-10": {
+          "alerts": 5864,
+          "still": 0,
+          "empty": 5864,
+          "sun": 7
+        },
+        "2026-12-11": {
+          "alerts": 6560,
+          "still": 1,
+          "empty": 2608,
+          "sun": 509
+        },
+        "2026-12-12": {
+          "alerts": 6525,
+          "still": 15,
+          "empty": 1787,
+          "sun": 976
+        },
+        "2026-12-13": {
+          "alerts": 2977,
+          "still": 1,
+          "empty": 5,
+          "sun": 306
+        }
+      }
+    },
+    "same_corpus_before_after": {
+      "frames": 11902,
+      "old_alerting": 2807,
+      "new_alerting": 35,
+      "reduction_pct": 98.8,
+      "suppressed": 2772
+    },
+    "evidence_frame_defect": {
+      "issue": "base64 evidence frame saturates at 40.0 C",
+      "encoding": "byte = floor((C - 20) * 12.75), clamped 0..255",
+      "measured_sample": {
+        "frames_checked": 5000,
+        "frames_with_saturation_byte": 88,
+        "alerts_with_thermalMaxC_gt_40": 87
+      },
+      "authoritative_source": "thermalFrameFile raw .csv.gz (float precision)"
+    },
+    "corrections": {
+      "Evaluation Farm B": {
+        "published": {
+          "rows": 67,
+          "uptime_pct": 0.1,
+          "cough_count": 0
+        },
+        "measured": {
+          "rows": 28231,
+          "uptime_pct": 48.4,
+          "cough_count": 2992,
+          "p_mean": 0.3991,
+          "thermal_alerts": 30616
+        },
+        "cause": "weekly windows were computed from CSV exports cut before the windows ended"
+      }
+    }
+  }
+}
