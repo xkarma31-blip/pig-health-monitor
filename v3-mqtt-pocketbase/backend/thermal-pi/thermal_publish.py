@@ -27,11 +27,15 @@ with no error anywhere.
 """
 from __future__ import annotations
 
+import base64
+import gzip
 import json
+import os
 import threading
 import time
 
 import config
+import thermal_alarm_gate
 
 # The Pi is a node like any other. This id is what shows up in the
 # `devices` collection and what the app filters on.
@@ -41,6 +45,50 @@ import config
 # the *default* keeps the previously published id byte-for-byte — the MQTT topic
 # and every stored deviceId are unchanged, only the source of truth moved.
 DEVICE_ID = config.DEVICE_ID
+
+FRAMES_DIR = os.environ.get("PIGPULSE_FRAMES_DIR", "/home/pigpulse/thermal-pi/data/frames")
+
+
+def _evidence_from_frame(st: dict) -> dict:
+    """Save the exact 32x24 frame that caused an alert and return its evidence.
+
+    The base64 encoding matches the app's existing ThermalLiveView contract:
+    byte = floor((temperature - 20) * 12.75), clamped to 0..255.
+    Returns an empty dict when the frame is unusable — an alert must never fail
+    because evidence capture failed.
+    """
+    pixels = st.get("pixels")
+    if not isinstance(pixels, list) or len(pixels) != 768:
+        return {}
+    try:
+        values = [float(p) for p in pixels]
+    except (TypeError, ValueError):
+        return {}
+    ts_ms = st.get("ts") or int(time.time() * 1000)
+    when = time.localtime(ts_ms / 1000.0)
+    day = time.strftime("%Y%m%d", when)
+    name = time.strftime("%H%M%S", when) + ".csv.gz"
+    rel = f"{day}/{name}"
+    try:
+        folder = os.path.join(FRAMES_DIR, day)
+        os.makedirs(folder, exist_ok=True)
+        tmp = os.path.join(folder, name + ".tmp")
+        with gzip.open(tmp, "wt", newline="") as fh:
+            for row in range(24):
+                fh.write(",".join(f"{v:.2f}" for v in values[row * 32:(row + 1) * 32]) + "\n")
+        os.replace(tmp, os.path.join(folder, name))
+    except OSError:
+        pass
+    byte_frame = bytes(max(0, min(255, int((v - 20.0) * 12.75))) for v in values)
+    return {
+        "thermalFrameFile": rel,
+        "thermalFrameB64": base64.b64encode(byte_frame).decode("ascii"),
+        "thermalCenterC": round(float(st.get("center", 0.0)), 2),
+        "thermalMaxC": round(float(st.get("max", 0.0)), 2),
+        "thermalMinC": round(float(st.get("min", 0.0)), 2),
+        "thermalVerdict": str(st.get("verdict", "UNKNOWN")),
+        "sourceTs": int(ts_ms),
+    }
 
 # A pig is not 38.5 °C because the room is. Publishing every 0.5 s frame is
 # 172,800 rows/day per collection, which is how a device ends up starving the
@@ -267,26 +315,46 @@ class ThermalPublisher:
         elif not self._alerted:
             self._alerted = True
             pig = getattr(config, "PUBLISH_PIG_ID", "unassigned")
-            body = round(float(st.get("center", 0.0)), 2)
-            # Capture frame at the alert: the CCTV snapshot from the Pi's own
-            # web server. Best-effort — a missing camera never blocks an alert.
-            frame = self._capture_frame()
-            self._publish("alerts", {
-                "deviceId": DEVICE_ID,
-                "timestamp": int(time.time() * 1000),
-                "pigId": pig,
-                # 0x01 FEVER, 0x02 HYPERTHERMIA (pigpulse_stats.evaluate_alerts)
-                "type": "HYPERTHERMIA" if flags & 0x02 else "FEVER",
-                "severity": "critical" if flags & 0x02 else "warning",
-                "message": (
-                    f"{pig} centre {body}C ({st.get('verdict', 'UNKNOWN')}) "
-                    f"— hotspot ({st.get('hotspotX', '?')},"
-                    f"{st.get('hotspotY', '?')})"
-                ),
-                "bodyTemp": body,
-                "frame": frame,
-            })
-            self._published += 1
+            # 2026-12-16: quote the measured animal peak, never the scene
+            # centre. `alert_body_text` returns "" for an empty pen, and an
+            # empty pen must never reach this branch — but if a future caller
+            # sets flags by hand, this keeps the alert honest.
+            body_text = thermal_alarm_gate.alert_body_text(st)
+            if not body_text:
+                self._alerted = False
+                self._publish_skipped_no_animal = (
+                    getattr(self, "_publish_skipped_no_animal", 0) + 1)
+            else:
+                body = round(float(st.get("animalPeakC", 0.0)), 2)
+                # Capture frame at the alert: the CCTV snapshot from the Pi's
+                # own web server. Best-effort — a missing camera never blocks
+                # an alert.
+                frame = self._capture_frame()
+                evidence = _evidence_from_frame(st)
+                # THERMAL_EVIDENCE is deliberately not in the bridge's
+                # suppressed FEVER/HYPERTHERMIA set: the raw body-temperature
+                # claim stays out of the database, while the derived verdict
+                # and its exact frame are persisted as evidence. The cause text
+                # remains in `message`.
+                alert = {
+                    "deviceId": DEVICE_ID,
+                    "timestamp": int(time.time() * 1000),
+                    "pigId": pig,
+                    "type": "THERMAL_EVIDENCE",
+                    "severity": "critical" if flags & 0x02 else "warning",
+                    "message": (
+                        f"THERMAL EVIDENCE — {pig} animal peak {body_text} "
+                        f"({st.get('verdict', 'UNKNOWN')}) — background "
+                        f"{st.get('backgroundC', '?')} C, edge "
+                        f"{st.get('edgePeakC', '?')} C"
+                        f"{', sun load' if st.get('sunLoad') else ''}"
+                    ),
+                    "bodyTemp": body,
+                    "frame": frame,
+                }
+                alert.update(evidence)
+                self._publish("alerts", alert)
+                self._published += 1
 
         # --- TELEMETRY, rate-limited. ---------------------------------------
         if now - self._last_telemetry < PUBLISH_INTERVAL_S:
@@ -336,6 +404,20 @@ class ThermalPublisher:
             # not know is the only way to persist the derived claim while
             # keeping the raw claim dropped.
             "pipelineVerdict": st.get("verdict", "UNKNOWN"),
+            # 2026-12-16 × alarm authority. `pipelineVerdict` above is now the
+            # occupancy-gated verdict, because a relative drift is not a fever:
+            # it produced 30,536 FEVER alerts in six days at a median centre of
+            # 36-40 C. `radiometryVerdict` keeps the pipeline's own opinion for
+            # research audit, and the animal evidence travels with it so every
+            # gated row can be re-derived without the frames.
+            "radiometryVerdict": st.get("radiometryVerdict",
+                                        st.get("verdict", "UNKNOWN")),
+            "occupancyState": st.get("occupancyState"),
+            "animalPeakC": st.get("animalPeakC"),
+            "pigCount": st.get("pigCount"),
+            "edgePeakC": st.get("edgePeakC"),
+            "backgroundC": st.get("backgroundC"),
+            "sunLoad": bool(st.get("sunLoad", False)),
         }
         if self._publish("telemetry", payload):
             self._published += 1

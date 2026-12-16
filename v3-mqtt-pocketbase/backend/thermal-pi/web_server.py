@@ -77,6 +77,7 @@ def _mono_to_stereo(mono: bytes) -> bytes:
     out[1::2] = a
     return out.tobytes()
 import thermal_publish
+import thermal_alarm_gate
 from mlx_reader import MlxReader, averaged_reading, i2c_ack
 
 ROOT = Path(__file__).resolve().parent
@@ -411,34 +412,50 @@ def i2c_addrs_cached() -> str:
         return _i2c_cache[1]
     try:
         addrs = i2c_scanDiag.scan_bus(config.I2C_BUS)
-        text = " ".join(f"0x{a:02X}" for a in addrs) or "(none)"
+        text = i2c_scanDiag.describe(addrs)
     except Exception as e:  # missing bus, permissions, bus wedged
         text = f"scan error: {e}"
     _i2c_cache = (now, text)
     return text
 
 
-I2C_PROBE_BUSES = ("/dev/i2c-1", "/dev/i2c-0")
+def _i2c_probe_buses() -> tuple[str, ...]:
+    """Every /dev/i2c-* node that actually exists on this board.
+
+    A hard-coded ("/dev/i2c-1", "/dev/i2c-0") pair reported FileNotFoundError
+    for a bus a Pi 4B does not have (i2c-0 needs the i2c0mux overlay) and never
+    showed the RP1 buses that do exist (i2c-20, i2c-21).
+    """
+    try:
+        found = sorted(str(p) for p in Path("/dev").glob("i2c-*"))
+    except OSError:
+        # /dev can be unreadable (mount namespace, permissions, a devtmpfs
+        # that is not mounted). Discovery must not take the whole scan down:
+        # fall back to the configured bus, which is what the caller would have
+        # used anyway.
+        found = []
+    return tuple(found) or (config.I2C_BUS,)
 _i2c_probe_cache = None
 
 
 def i2c_probe_all_cached() -> str:
-    """Scan every I2C bus, not just the configured one.
+    """Scan every I2C bus on the board, not just the configured one.
 
-    A sensor wired to i2c-0 (GPIO0/1, header pins 27/28) instead of i2c-1
-    (GPIO2/3, pins 3/5) produces a permanent Errno 121 on the configured bus
-    while a single-bus scan reports "(none)" and never reveals where the device
-    actually is. This answers that in one hit.
+    A sensor wired to a different header pair produces a permanent Errno 121 on
+    the configured bus while a single-bus scan reports nothing and never
+    reveals where the device actually is. This answers that in one hit — and
+    reports a shorted bus as a BUS FAULT instead of listing all 112 addresses
+    as devices.
     """
     global _i2c_probe_cache
     now = time.monotonic()
     if _i2c_probe_cache and now - _i2c_probe_cache[0] < I2C_SCAN_TTL_S:
         return _i2c_probe_cache[1]
     parts = []
-    for bus in I2C_PROBE_BUSES:
+    for bus in _i2c_probe_buses():
         try:
             addrs = i2c_scanDiag.scan_bus(bus)
-            parts.append(f"{bus}=" + (" ".join(f"0x{a:02X}" for a in addrs) or "-"))
+            parts.append(f"{bus}=" + i2c_scanDiag.describe(addrs))
         except Exception as e:  # absent bus, no permission, wedged
             parts.append(f"{bus}=({type(e).__name__})")
     text = " ".join(parts)
@@ -586,6 +603,16 @@ def _loop() -> None:
                     st["alerts"] = pigpulse_stats.evaluate_alerts(center_c)
                     st["pixels"] = [round(x, 2) for x in img]
                     st["ambientSrc"] = "mlx-internal"
+                # 2026-12-16: the radiometry verdict above is *relative* — it
+                # fires FEVER on a 1.5 C drift, which produced 30,536 FEVER
+                # alerts in six days (one per 1.3 telemetry rows) with a median
+                # centre of 36-40 C, i.e. normal pigs. The alarm authority is
+                # now the animal peak measured by the occupancy stage, so a
+                # sunlit wall or a drifting baseline cannot raise an alert.
+                # The radiometry verdict survives as `radiometryVerdict` for
+                # research audit; both the dashboard (/data) and the MQTT
+                # publisher read the gated values from here.
+                thermal_alarm_gate.apply_to_stats(st)
                 st["frame"] = _frame_seq + 1
                 st["readMs"] = _read_ms
                 # Pi-clock epoch ms of THIS frame's capture. The app needs it to
