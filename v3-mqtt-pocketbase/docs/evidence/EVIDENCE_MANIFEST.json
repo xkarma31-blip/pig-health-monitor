@@ -1,0 +1,96 @@
+{
+  "generated": "2026-12-15",
+  "note": "sha256 of deliverables and source-code artifacts; no device writes",
+  "files": [
+    {
+      "path": "/home/solrahk/Documents/PigPulse_Chapter4_Final/CHAPTER4_COMPLETE_DEFENSIBLE.pdf",
+      "bytes": 1425074,
+      "sha256": "a7d82cd6b862e0b4f321e578aaa86776e0bcbdadc18fc10c20387949a4186447"
+    },
+    {
+      "path": "/home/solrahk/Documents/PigPulse_Chapter4_Final/CHAPTER4_COMPLETE_DEFENSIBLE.docx",
+      "bytes": 1096928,
+      "sha256": "50e3405aab2f6a842844078158c0f15d315c292f13875d5bb31b3c3bb2eab1a7"
+    },
+    {
+      "path": "/home/solrahk/Documents/PigPulse_Chapter4_Final/CHAPTER4_COMPLETE_DEFENSIBLE.txt",
+      "bytes": 23858,
+      "sha256": "4bb9a8ec1de0c573ce32a8ce09da917412dba041e039240bf01644443ddaf691"
+    },
+    {
+      "path": "/home/solrahk/Documents/PigPulse_Weekly_Reports/PigPulse_Week_W1_Evidence_Report.pdf",
+      "bytes": 354042,
+      "sha256": "cd4db5b4ba2a440754f19b294990abaa57ea72a23b52cec48eb91e74bbf3d334"
+    },
+    {
+      "path": "/home/solrahk/Documents/PigPulse_Weekly_Reports/PigPulse_Week_W2_Evidence_Report.pdf",
+      "bytes": 348558,
+      "sha256": "85ff98d5979cacfb7d7738b5852795ef512b7f9cb537de0e15874c0f145ef1d1"
+    },
+    {
+      "path": "/home/solrahk/Documents/PigPulse_Weekly_Reports/deep_stats.json",
+      "bytes": 4328,
+      "sha256": "7d152cc738aa9239cdc33a7e71cf22c63edb6c30d63ff000f49efee3ccaabd38"
+    },
+    {
+      "path": "/home/solrahk/Documents/PigPulse_Chapter4_Complete/paper_window_stats.json",
+      "sha256": "c39c94302998b1d0714f5851cc08e76bc9f88701e59c8481c0520fd37fcda814",
+      "bytes": 1822
+    },
+    {
+      "path": "/home/solrahk/Documents/PigPulse_Alert_Effectiveness/ALERT_LOG_READABLE.txt",
+      "bytes": 537205,
+      "sha256": "6bf8ce1299e3fbc45c11af45860dfad3ab2bc5c648fad2a4468df60034b2b609"
+    },
+    {
+      "path": "/home/solrahk/Documents/PigPulse_Alert_Effectiveness/alert_features.csv",
+      "bytes": 618789,
+      "sha256": "9825bd2799b2d4b168fd8a225adffea65384f73aa19a91228cf9bd65c4499f5d"
+    },
+    {
+      "path": "/home/solrahk/Documents/PigPulse_Alert_Effectiveness/alert_summary.json",
+      "bytes": 2653,
+      "sha256": "5d2371eed70513d1fb5ce3cf90d61c08b89cf7536c7e9b2c1e57014fef8d2efa"
+    },
+    {
+      "path": "/home/solrahk/Documents/PigPulse_Chapter4_Complete/analytics/publication_stats.json",
+      "bytes": 4646,
+      "sha256": "faf10403f2edd45bc7d5340d01b23ab5dcc294aa29088c8e97f9f57792fa7c0f"
+    },
+    {
+      "path": "/home/solrahk/Documents/pigpulse-thermal-frames-20261130.tgz",
+      "bytes": 8792410,
+      "sha256": "91ad012942f42fd5b5b3b2d1d054c138d8f6a443f4054f114a87da82d806fcdf"
+    },
+    {
+      "path": "/home/solrahk/Documents/PigPulse_Week2_Data/frames.tgz",
+      "bytes": 10494294,
+      "sha256": "d5000640825c6a57f6f5cd2dbc466875777f34b182e23da91c27c0512c265b10"
+    },
+    {
+      "path": "/home/solrahk/pig-health-monitor/v3-mqtt-pocketbase/backend/thermal-pi/thermal_occupancy.py",
+      "bytes": 7298,
+      "sha256": "ce69f2d4f01db8827b39573135601c662ee75133314306ce6a39efe1704c3ecf"
+    },
+    {
+      "path": "/home/solrahk/pig-health-monitor/v3-mqtt-pocketbase/backend/thermal-pi/validate_occupancy.py",
+      "bytes": 2047,
+      "sha256": "4d344c583b630c76501e93bd9ee6c52450a5f3cb4bcb371900ff71bb7da342f1"
+    },
+    {
+      "path": "/home/solrahk/pig-health-monitor/v3-mqtt-pocketbase/backend/thermal-pi/tests/test_thermal_occupancy.py",
+      "bytes": 4361,
+      "sha256": "883fa9e11cce2465ce061be8c611c19e408f4604c8bdb57d8b160dfcc9415077"
+    },
+    {
+      "path": "/home/solrahk/pig-health-monitor/v3-mqtt-pocketbase/docs/THERMAL_OCCUPANCY_INTEGRATION_PROPOSAL.md",
+      "bytes": 3531,
+      "sha256": "511b7f99bf564ecee64b74e707435e2b253c12315d95dd2461460ebd1809cc98"
+    },
+    {
+      "path": "/home/solrahk/pig-health-monitor/v3-mqtt-pocketbase/docs/evidence/EVIDENCE_SUMMARY.json",
+      "bytes": 10841,
+      "sha256": "9f4b55916664a745615301825da56e3ef475b0c851cfd28d70932032fdd873db"
+    }
+  ]
+}

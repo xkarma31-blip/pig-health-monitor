@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PigPulse — Edge Data Visualizations</title>
+<style>
+  :root {
+    --bg: #0b1021;
+    --card: #121933;
+    --panel: #17203d;
+    --text: #e8eaf6;
+    --muted: #94a3b8;
+    --border: #334155;
+    --cyan: #22d3ee;
+    --green: #4ade80;
+    --red: #f87171;
+    --amber: #fbbf24;
+    --purple: #c084fc;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { background: var(--bg); color: var(--text); font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+  body { background: var(--bg); color: var(--text); min-height: 100vh; padding: 32px 24px; line-height: 1.5; }
+  h1 { font-size: 2rem; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 8px; color: var(--cyan); }
+  h2 { font-size: 1.15rem; font-weight: 600; margin: 24px 0 10px; color: var(--amber); border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+  p { color: var(--muted); max-width: 700px; margin: 0 0 16px; font-size: 0.95rem; }
+  .note { background: var(--panel); border: 1px solid var(--border); border-left: 3px solid var(--cyan); padding: 12px 16px; border-radius: 8px; margin: 20px 0; font-size: 0.9rem; color: var(--muted); }
+  .note b { color: var(--text); }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 24px; margin-top: 24px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+  .card-head { padding: 14px 18px 0; border-bottom: 1px solid var(--border); }
+  .card-title { font-size: 1rem; font-weight: 600; color: var(--text); }
+  .card-sub { font-size: 0.8rem; color: var(--muted); margin-top: 3px; }
+  .card-body { padding: 10px 18px 16px; }
+  .card-body img { width: 100%; height: auto; display: block; border-radius: 6px; background: #0b1021; }
+  .wide { grid-column: 1 / -1; }
+
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; margin: 22px 0; }
+  .stat { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; text-align: center; }
+  .stat .val { font-size: 1.5rem; font-weight: 700; color: var(--cyan); }
+  .stat .lbl { font-size: 0.8rem; color: var(--muted); margin-top: 4px; }
+
+  .footer { margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--border); color: var(--muted); font-size: 0.8rem; }
+  a { color: var(--cyan); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .tag { display: inline-block; font-size: 0.72rem; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--border); color: var(--muted); margin-left: 8px; }
+  .tag.ok { border-color: var(--green); color: var(--green); }
+  .tag.down { border-color: var(--red); color: var(--red); }
+</style>
+</head>
+<body>
+
+<h1>PigPulse — Edge Data Visualizations <span class="tag">Pi edge</span> <span class="tag">offline build</span></h1>
+<p>Built from the offloaded archive (<i>_staging_archive.zip</i>) captured from the PigPulse Pi 4B edge device. The Pi is currently unreachable by network; these charts are rendered locally from the archived <b>soak.db</b>, <b>vitals.jsonl</b>, cough clips, and CCTV segment list.</p>
+
+<div class="note">
+  <b>Source data:</b> <code>_staging_archive/soak/soak.db</code> (145,609 samples, 9,316 events), 
+  <code>thermal-pi/data/vitals.jsonl</code> (64,834 thermal readings), 
+  <code>cough/clips/</code> (2,423 clips with P(cough) in filename), 
+  <code>cctv/recs/</code> (6 recording segments).<br>
+  <b>Note:</b> Timestamps are UTC. The Pi runs its own Barn AP at 192.168.69.1 and is currently offline (tailscale relay, last seen 1 day ago). Re-establish contact before AP/connectivity work.
+</div>
+
+<div class="stats">
+  <div class="stat"><div class="val">145,609</div><div class="lbl">soak samples</div></div>
+  <div class="stat"><div class="val">9,316</div><div class="lbl">soak events</div></div>
+  <div class="stat"><div class="val">64,834</div><div class="lbl">thermal vitals</div></div>
+  <div class="stat"><div class="val">2,423</div><div class="lbl>cough clips</div></div>
+  <div class="stat"><div class="val">6</div><div class="lbl>CCTV segments</div></div>
+  <div class="stat"><div class="val">~19 days</div><div class="lbl>soak window</div></div>
+</div>
+
+<h2>1. Thermal Timeline &amp; Classification</h2>
+<div class="grid">
+  <div class="card wide">
+    <div class="card-head"><div class="card-title">Thermal Timeline &amp; Classification</div><div class="card-sub">Thermal center temperature over time with caution/high thresholds; soak th_center overlay; thermal/throttle events marked.</div></div>
+    <div class="card-body"><img src="thermal_classification.png" alt="Thermal timeline"></div>
+  </div>
+</div>
+
+<h2>2. ESP Disconnects (Mic Connectivity)</h2>
+<div class="grid">
+  <div class="card wide">
+    <div class="card-head"><div class="card-title">ESP32-S3 Mic Connectivity (esp_conn)</div><div class="card-sub">Connected (green) vs disconnected (red) samples over time; amber ticks = esp_change events.</div></div>
+    <div class="card-body"><img src="esp_disconnects.png" alt="ESP disconnects"></div>
+  </div>
+</div>
+
+<h2>3. Cough Classification</h2>
+<div class="grid">
+  <div class="card">
+    <div class="card-head"><div class="card-title">Cough Probability vs Time of Day</div><div class="card-sub">Each clip colored by confidence: red &gt;0.5, amber 0.2–0.5, cyan ≤0.2.</div></div>
+    <div class="card-body"><img src="cough_classification.png" alt="Cough probability vs time"></div>
+  </div>
+  <div class="card">
+    <div class="card-head"><div class="card-title">High-Confidence Cough Events (P&gt;0.5)</div><div class="card-sub">Clips exceeding the 0.5 probability threshold, most likely true cough events.</div></div>
+    <div class="card-body"><img src="cough_highconfidence.png" alt="High confidence cough events"></div>
+  </div>
+</div>
+
+<h2>4. CCTV Connection</h2>
+<div class="grid">
+  <div class="card wide">
+    <div class="card-head"><div class="card-title">CCTV Recording Segments (gaps = connection loss)</div><div class="card-sub">Each bar = one recorded MP4 segment. Gaps between segments indicate CCTV connection loss or recorder downtime.</div></div>
+    <div class="card-body"><img src="cctv_connection.png" alt="CCTV connection segments"></div>
+  </div>
+</div>
+
+<h2>5. Network Interface Availability</h2>
+<div class="grid">
+  <div class="card wide">
+    <div class="card-head"><div class="card-title">Network Link State &amp; WiFi Clients</div><div class="card-sub">Top: eth (1.5) and wlan (0.5) up/down state. Bottom: WiFi client count over time.</div></div>
+    <div class="card-body"><img src="network_availability.png" alt="Network availability"></div>
+  </div>
+</div>
+
+<h2>6. System Health (Devices / Apps)</h2>
+<div class="grid">
+  <div class="card wide">
+    <div class="card-head"><div class="card-title">System Health Dashboard</div><div class="card-sub">CPU temperature, load average, disk free, and active service count (devices/apps) over the soak window.</div></div>
+    <div class="card-body"><img src="system_health.png" alt="System health"></div>
+  </div>
+</div>
+
+<div class="footer">
+  Generated locally from the archived PigPulse edge data. No Pi contact required for these charts.<br>
+  Next steps once Pi contact is re-established: improve AP/connectivity (hostapd/wlan1 station query), then re-run soak collection on the Pi to refresh these visualizations.
+</div>
+
+</body>
+</html>
