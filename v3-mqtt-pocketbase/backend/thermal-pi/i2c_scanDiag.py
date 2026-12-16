@@ -15,6 +15,18 @@ import sys
 
 I2C_SLAVE = 0x0703  # linux/i2c-dev.h
 
+# 2026-11-29: a zero-length write returns 0 without clocking an address, so it
+# cannot observe a NACK. Measured on the Pi: with b"" every address "ACKed" on
+# /dev/i2c-21 while the same addresses raised on /dev/i2c-1 - the probe was
+# measuring the adapter, not the bus. One real byte is the smallest write that
+# reaches the wire.
+PROBE_BYTE = b"\x00"
+
+# A 2-wire bus with more than a handful of responders is shorted, not
+# populated: a stuck-low SDA makes all 112 addresses look ACKed (measured
+# 2026-11-29 on /dev/i2c-1, 112/112 answering 0x00).
+MAX_PLAUSIBLE_DEVICES = 8
+
 # From config.h / sensors.cpp
 MLX90640_ADDR = 0x33
 SCAN_LO = 0x08
@@ -33,8 +45,7 @@ def scan_bus(bus_path: str) -> list[int]:
         for addr in range(SCAN_LO, SCAN_HI + 1):
             try:
                 fcntl.ioctl(fd, I2C_SLAVE, addr)
-                # Zero-length write probes ACK without transferring payload
-                os.write(fd, b"")
+                os.write(fd, PROBE_BYTE)
                 found.append(addr)
             except OSError:
                 continue
@@ -43,7 +54,27 @@ def scan_bus(bus_path: str) -> list[int]:
     return found
 
 
+def bus_fault(found: list[int]) -> bool:
+    """True when the responder count is physically implausible."""
+    return len(found) > MAX_PLAUSIBLE_DEVICES
+
+
+def describe(found: list[int]) -> str:
+    """One-line summary for /health. Never lists a shorted bus as devices."""
+    if bus_fault(found):
+        return f"BUS FAULT ({len(found)}/112 ACK - SDA held low?)"
+    return " ".join(f"0x{a:02X}" for a in found) or "-"
+
+
 def verdict(found: list[int]) -> str:
+    if bus_fault(found):
+        return (
+            f"BUS FAULT - {len(found)} of 112 addresses answered at once.\n"
+            "  A working I2C bus has one or two devices. This means SDA is being\n"
+            "  held low: a short to GND, SDA/GND swapped, or a latched sensor.\n"
+            "  Unplug the sensor and scan again - if every address still answers,\n"
+            "  the short is on the Pi side (header pin 3 or its pull-up)."
+        )
     if MLX90640_ADDR in found:
         return (
             f"MLX90640 PRESENT at 0x{MLX90640_ADDR:02X} - wiring OK\n"
@@ -77,11 +108,14 @@ def main() -> int:
         )
         return 3
 
-    for addr in found:
-        print(f"[I2C] ACK at 0x{addr:02X}")
-    print(f"[I2C] {len(found)} device(s) found")
+    if bus_fault(found):
+        print(f"[I2C] {len(found)} of {SCAN_HI - SCAN_LO + 1} addresses answered")
+    else:
+        for addr in found:
+            print(f"[I2C] ACK at 0x{addr:02X}")
+        print(f"[I2C] {len(found)} device(s) found")
     print(verdict(found))
-    return 0 if MLX90640_ADDR in found else 1
+    return 0 if (MLX90640_ADDR in found and not bus_fault(found)) else 1
 
 
 if __name__ == "__main__":

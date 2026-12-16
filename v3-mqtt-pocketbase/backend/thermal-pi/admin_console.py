@@ -766,7 +766,7 @@ def collect_architecture(c: Ctx) -> dict:
                 "3. Verify wiring via bus scan: i2cdetect -y 1 (check for address 0x33)",
                 "4. Test reading: python3 mlx_reader.py or python3 web_server.py --once"
             ],
-            "function": "Reads 32x24 thermal pixel matrix at ~4Hz, runs spot hotspot/max/min calculation and fever detection (>39.5°C warning, >40°C danger).",
+            "function": "Reads 32x24 thermal pixel matrix at ~4Hz, runs spot hotspot/max/min calculation and fever detection (>37.5°C skin warning, >39.5°C skin danger).",
             "code_path": "thermal-pi/mlx_reader.py",
             "service": "pigpulse-thermal.service",
             "data_destination": "MQTT pig/thermal-01/telemetry",

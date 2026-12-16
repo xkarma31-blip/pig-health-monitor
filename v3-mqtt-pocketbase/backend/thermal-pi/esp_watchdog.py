@@ -268,7 +268,21 @@ class EspWatchdog:
         }
         # Attach the CCTV frame that backs this alert (thermal/cough do the
         # same). Best-effort: a missing camera never blocks the alert.
-        frame = _capture_frame()
+        #
+        # Guarded here as well as inside the helper: the watchdog's whole job
+        # is to publish a MIC alert, and a raising helper (or a missing one,
+        # which is a NameError) must not swallow that alert. This is the
+        # exact shape of the 2026-11-28 failure, where 57 state transitions
+        # produced zero published alerts.
+        try:
+            frame = _capture_frame()
+        except Exception:
+            self.logger.warning(
+                "%s could not capture a CCTV frame for the alert",
+                DEVICE_ID,
+                exc_info=True,
+            )
+            frame = ""
         if frame:
             payload["frame"] = frame
         argv = [

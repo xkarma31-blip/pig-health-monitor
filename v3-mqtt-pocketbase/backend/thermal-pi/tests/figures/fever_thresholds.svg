@@ -1,0 +1,233 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='1600' height='2280' viewBox='0 0 1600 2280'><rect width='100%' height='100%' fill='#ffffff'/><text x='60.0' y='62.0' font-size='30' fill='#101828' font-weight='bold' text-anchor='start' >PigPulse — Fever Screening: derivation, computation, and measured behaviour</text>
+<text x='60.0' y='92.0' font-size='15' fill='#475467' font-weight='normal' text-anchor='start' >MLX90640 32×24 · skin-domain thresholds · synthetic scene with exact ground truth · algorithm behaviour, not field accuracy</text>
+<text x='60.0' y='140.0' font-size='26' fill='#101828' font-weight='bold' text-anchor='start' >1 · WHERE THE THRESHOLDS COME FROM</text>
+<text x='60.0' y='168.0' font-size='16' fill='#475467' font-weight='normal' text-anchor='start' >Every anchor is a published measurement on live pigs. None is a conversion of a rectal value.</text>
+<line x1='190.0' y1='350.0' x2='1440.0' y2='350.0' stroke='#101828' stroke-width='2'/>
+<line x1='190.0' y1='350.0' x2='190.0' y2='358.0' stroke='#101828' stroke-width='1.5'/>
+<text x='190.0' y='378.0' font-size='14' fill='#475467' font-weight='normal' text-anchor='middle' >33</text>
+<line x1='325.9' y1='350.0' x2='325.9' y2='358.0' stroke='#101828' stroke-width='1.5'/>
+<text x='325.9' y='378.0' font-size='14' fill='#475467' font-weight='normal' text-anchor='middle' >34</text>
+<line x1='461.7' y1='350.0' x2='461.7' y2='358.0' stroke='#101828' stroke-width='1.5'/>
+<text x='461.7' y='378.0' font-size='14' fill='#475467' font-weight='normal' text-anchor='middle' >35</text>
+<line x1='597.6' y1='350.0' x2='597.6' y2='358.0' stroke='#101828' stroke-width='1.5'/>
+<text x='597.6' y='378.0' font-size='14' fill='#475467' font-weight='normal' text-anchor='middle' >36</text>
+<line x1='733.5' y1='350.0' x2='733.5' y2='358.0' stroke='#101828' stroke-width='1.5'/>
+<text x='733.5' y='378.0' font-size='14' fill='#475467' font-weight='normal' text-anchor='middle' >37</text>
+<line x1='869.3' y1='350.0' x2='869.3' y2='358.0' stroke='#101828' stroke-width='1.5'/>
+<text x='869.3' y='378.0' font-size='14' fill='#475467' font-weight='normal' text-anchor='middle' >38</text>
+<line x1='1005.2' y1='350.0' x2='1005.2' y2='358.0' stroke='#101828' stroke-width='1.5'/>
+<text x='1005.2' y='378.0' font-size='14' fill='#475467' font-weight='normal' text-anchor='middle' >39</text>
+<line x1='1141.1' y1='350.0' x2='1141.1' y2='358.0' stroke='#101828' stroke-width='1.5'/>
+<text x='1141.1' y='378.0' font-size='14' fill='#475467' font-weight='normal' text-anchor='middle' >40</text>
+<line x1='1277.0' y1='350.0' x2='1277.0' y2='358.0' stroke='#101828' stroke-width='1.5'/>
+<text x='1277.0' y='378.0' font-size='14' fill='#475467' font-weight='normal' text-anchor='middle' >41</text>
+<line x1='1412.8' y1='350.0' x2='1412.8' y2='358.0' stroke='#101828' stroke-width='1.5'/>
+<text x='1412.8' y='378.0' font-size='14' fill='#475467' font-weight='normal' text-anchor='middle' >42</text>
+<text x='1452.0' y='378.0' font-size='14' fill='#475467' font-weight='normal' text-anchor='start' >°C</text>
+<rect x='366.6' y='200.0' width='326.1' height='26.0' rx='4' fill='#027a48' stroke='none' stroke-width='1' opacity='0.22'/>
+<line x1='366.6' y1='196.0' x2='366.6' y2='234.0' stroke='#027a48' stroke-width='2'/>
+<line x1='692.7' y1='196.0' x2='692.7' y2='234.0' stroke='#027a48' stroke-width='2'/>
+<text x='704.7' y='219.0' font-size='15' fill='#101828' font-weight='normal' text-anchor='start' >healthy ear base 34.3–34.8 (needle / IRT); 36.7 = hottest pre-fever skin in the ASF series</text>
+<rect x='937.3' y='246.0' width='2.0' height='26.0' rx='4' fill='#b54708' stroke='none' stroke-width='1' opacity='0.22'/>
+<line x1='937.3' y1='242.0' x2='937.3' y2='280.0' stroke='#b54708' stroke-width='2'/>
+<line x1='937.3' y1='242.0' x2='937.3' y2='280.0' stroke='#b54708' stroke-width='2'/>
+<text x='949.3' y='265.0' font-size='15' fill='#101828' font-weight='normal' text-anchor='start' >fever onset on skin 38.5 °C at 3 dpi (core 40.1, not 41.0)</text>
+<rect x='1100.3' y='292.0' width='54.3' height='26.0' rx='4' fill='#b42318' stroke='none' stroke-width='1' opacity='0.22'/>
+<line x1='1100.3' y1='288.0' x2='1100.3' y2='326.0' stroke='#b42318' stroke-width='2'/>
+<line x1='1154.7' y1='288.0' x2='1154.7' y2='326.0' stroke='#b42318' stroke-width='2'/>
+<text x='1166.7' y='311.0' font-size='15' fill='#101828' font-weight='normal' text-anchor='start' >fever plateau on skin, measured 39.7–40.1 °C</text>
+<text x='60.0' y='390.0' font-size='15' fill='#475467' font-weight='bold' text-anchor='start' >used by the pipeline</text>
+<line x1='366.6' y1='344.0' x2='366.6' y2='372.0' stroke='#0e7490' stroke-width='2' stroke-dasharray='5 4'/>
+<rect x='363.6' y='341.0' width='6.0' height='6.0' rx='1' fill='#0e7490' stroke='none' stroke-width='1' opacity='1.0'/>
+<text x='366.6' y='388.0' font-size='15' fill='#0e7490' font-weight='bold' text-anchor='middle' >34.3</text>
+<text x='366.6' y='406.0' font-size='12' fill='#0e7490' font-weight='normal' text-anchor='middle' >NORMAL_MIN</text>
+<line x1='692.7' y1='344.0' x2='692.7' y2='372.0' stroke='#0e7490' stroke-width='2' stroke-dasharray='5 4'/>
+<rect x='689.7' y='341.0' width='6.0' height='6.0' rx='1' fill='#0e7490' stroke='none' stroke-width='1' opacity='1.0'/>
+<text x='692.7' y='388.0' font-size='15' fill='#0e7490' font-weight='bold' text-anchor='middle' >36.7</text>
+<text x='692.7' y='406.0' font-size='12' fill='#0e7490' font-weight='normal' text-anchor='middle' >NORMAL_MAX</text>
+<line x1='801.4' y1='344.0' x2='801.4' y2='372.0' stroke='#0e7490' stroke-width='2' stroke-dasharray='5 4'/>
+<rect x='798.4' y='341.0' width='6.0' height='6.0' rx='1' fill='#0e7490' stroke='none' stroke-width='1' opacity='1.0'/>
+<text x='801.4' y='388.0' font-size='15' fill='#0e7490' font-weight='bold' text-anchor='middle' >37.5</text>
+<text x='801.4' y='406.0' font-size='12' fill='#0e7490' font-weight='normal' text-anchor='middle' >FEVER</text>
+<line x1='1073.2' y1='344.0' x2='1073.2' y2='372.0' stroke='#0e7490' stroke-width='2' stroke-dasharray='5 4'/>
+<rect x='1070.2' y='341.0' width='6.0' height='6.0' rx='1' fill='#0e7490' stroke='none' stroke-width='1' opacity='1.0'/>
+<text x='1073.2' y='388.0' font-size='15' fill='#0e7490' font-weight='bold' text-anchor='middle' >39.5</text>
+<text x='1073.2' y='406.0' font-size='12' fill='#0e7490' font-weight='normal' text-anchor='middle' >HYPERTHERMIA</text>
+<text x='60.0' y='438.0' font-size='14' fill='#b42318' font-weight='bold' text-anchor='start' >old values —</text>
+<text x='60.0' y='454.0' font-size='14' fill='#b42318' font-weight='bold' text-anchor='start' >rectal, compared</text>
+<text x='60.0' y='470.0' font-size='14' fill='#b42318' font-weight='bold' text-anchor='start' >to skin</text>
+<line x1='937.3' y1='344.0' x2='937.3' y2='446.0' stroke='#b42318' stroke-width='1.5' stroke-dasharray='3 4'/>
+<text x='937.3' y='450.0' font-size='12' fill='#b42318' font-weight='normal' text-anchor='middle' >38.5</text>
+<line x1='1073.2' y1='344.0' x2='1073.2' y2='446.0' stroke='#b42318' stroke-width='1.5' stroke-dasharray='3 4'/>
+<text x='1073.2' y='450.0' font-size='12' fill='#b42318' font-weight='normal' text-anchor='middle' >39.5</text>
+<line x1='1141.1' y1='344.0' x2='1141.1' y2='446.0' stroke='#b42318' stroke-width='1.5' stroke-dasharray='3 4'/>
+<text x='1141.1' y='450.0' font-size='12' fill='#b42318' font-weight='normal' text-anchor='middle' >40.0</text>
+<line x1='1277.0' y1='344.0' x2='1277.0' y2='446.0' stroke='#b42318' stroke-width='1.5' stroke-dasharray='3 4'/>
+<text x='1277.0' y='450.0' font-size='12' fill='#b42318' font-weight='normal' text-anchor='middle' >41.0</text>
+<rect x='1141.1' y='458.0' width='135.9' height='18.0' rx='3' fill='#b42318' stroke='none' stroke-width='1' opacity='0.1'/>
+<text x='1209.0' y='472.0' font-size='12' fill='#b42318' font-weight='normal' text-anchor='middle' >unreachable on a live ear base</text>
+<text x='60.0' y='512.0' font-size='15' fill='#101828' font-weight='normal' text-anchor='start' >FEVER floor = midpoint(36.7, 38.5) − 0.1 = 37.5 °C — biased toward specificity; the herd and temporal layers cover the 1.5 °C below it, so little sensitivity is given up.</text>
+<text x='60.0' y='536.0' font-size='15' fill='#101828' font-weight='normal' text-anchor='start' >HYPERTHERMIA = 39.5 °C — just under the measured plateau. The core-to-skin offset is not constant (a febrile pig vasodilates), so no fixed offset is used.</text>
+<text x='60.0' y='582.0' font-size='26' fill='#101828' font-weight='bold' text-anchor='start' >2 · SCENARIO MATRIX — UNFIXED vs FIXED</text>
+<text x='60.0' y='610.0' font-size='16' fill='#475467' font-weight='normal' text-anchor='start' >Bars are fever-alarm frames. A hot spot that cannot be attributed to an animal is not a fever alarm.</text>
+<text x='60.0' y='638.0' font-size='14' fill='#475467' font-weight='bold' text-anchor='start' >scenario</text>
+<text x='396.0' y='638.0' font-size='14' fill='#475467' font-weight='bold' text-anchor='start' >before</text>
+<text x='396.0' y='658.0' font-size='12' fill='#475467' font-weight='normal' text-anchor='start' >(unfixed)</text>
+<text x='640.0' y='638.0' font-size='14' fill='#475467' font-weight='bold' text-anchor='start' >after (fixed)</text>
+<text x='390.0' y='646.0' font-size='12' fill='#101828' font-weight='normal' text-anchor='start' ></text>
+<text x='60.0' y='680.0' font-size='15' fill='#101828' font-weight='normal' text-anchor='start' >healthy_stable_barn</text>
+<text x='396.0' y='680.0' font-size='15' fill='#475467' font-weight='normal' text-anchor='start' >0</text>
+<rect x='640.0' y='668.0' width='0.0' height='20.0' rx='3' fill='#0e7490' stroke='none' stroke-width='1' opacity='1.0'/>
+<text x='650.0' y='682.0' font-size='13' fill='#475467' font-weight='normal' text-anchor='start' >0  no_fever · true negative</text>
+<line x1='60.0' y1='698.0' x2='1540.0' y2='698.0' stroke='#d0d5dd' stroke-width='0.7'/>
+<text x='60.0' y='726.0' font-size='15' fill='#101828' font-weight='normal' text-anchor='start' >febrile_pig_clean</text>
+<text x='396.0' y='726.0' font-size='15' fill='#b42318' font-weight='normal' text-anchor='start' >60</text>
+<rect x='640.0' y='714.0' width='65.3' height='20.0' rx='3' fill='#027a48' stroke='none' stroke-width='1' opacity='1.0'/>
+<text x='715.3' y='728.0' font-size='13' fill='#027a48' font-weight='normal' text-anchor='start' >60  fever · 2 episode(s) · true positive</text>
+<line x1='60.0' y1='744.0' x2='1540.0' y2='744.0' stroke='#d0d5dd' stroke-width='0.7'/>
+<text x='60.0' y='772.0' font-size='15' fill='#101828' font-weight='normal' text-anchor='start' >ambient_swing_open_air</text>
+<text x='396.0' y='772.0' font-size='15' fill='#475467' font-weight='normal' text-anchor='start' >0</text>
+<rect x='640.0' y='760.0' width='0.0' height='20.0' rx='3' fill='#0e7490' stroke='none' stroke-width='1' opacity='1.0'/>
+<text x='650.0' y='774.0' font-size='13' fill='#475467' font-weight='normal' text-anchor='start' >0  no_fever · true negative</text>
+<line x1='60.0' y1='790.0' x2='1540.0' y2='790.0' stroke='#d0d5dd' stroke-width='0.7'/>
+<text x='60.0' y='818.0' font-size='15' fill='#101828' font-weight='normal' text-anchor='start' >sensor_warmup_drift</text>
+<text x='396.0' y='818.0' font-size='15' fill='#475467' font-weight='normal' text-anchor='start' >0</text>
+<rect x='640.0' y='806.0' width='0.0' height='20.0' rx='3' fill='#0e7490' stroke='none' stroke-width='1' opacity='1.0'/>
+<text x='650.0' y='820.0' font-size='13' fill='#475467' font-weight='normal' text-anchor='start' >0  no_fever · true negative</text>
+<line x1='60.0' y1='836.0' x2='1540.0' y2='836.0' stroke='#d0d5dd' stroke-width='0.7'/>
+<text x='60.0' y='864.0' font-size='15' fill='#101828' font-weight='normal' text-anchor='start' >drift_plus_fever</text>
+<text x='396.0' y='864.0' font-size='15' fill='#b42318' font-weight='normal' text-anchor='start' >60</text>
+<rect x='640.0' y='852.0' width='65.3' height='20.0' rx='3' fill='#027a48' stroke='none' stroke-width='1' opacity='1.0'/>
+<text x='715.3' y='866.0' font-size='13' fill='#027a48' font-weight='normal' text-anchor='start' >60  fever · 2 episode(s) · true positive</text>
+<line x1='60.0' y1='882.0' x2='1540.0' y2='882.0' stroke='#d0d5dd' stroke-width='0.7'/>
+<text x='60.0' y='910.0' font-size='15' fill='#101828' font-weight='normal' text-anchor='start' >static_warm_wall_39c</text>
+<text x='396.0' y='910.0' font-size='15' fill='#b42318' font-weight='normal' text-anchor='start' >90</text>
+<rect x='640.0' y='898.0' width='0.0' height='20.0' rx='3' fill='#0e7490' stroke='none' stroke-width='1' opacity='1.0'/>
+<text x='650.0' y='912.0' font-size='13' fill='#475467' font-weight='normal' text-anchor='start' >0  hotspot · hot spot 90f · true negative</text>
+<line x1='60.0' y1='928.0' x2='1540.0' y2='928.0' stroke='#d0d5dd' stroke-width='0.7'/>
+<text x='60.0' y='956.0' font-size='15' fill='#101828' font-weight='normal' text-anchor='start' >static_hot_wall_44c</text>
+<text x='396.0' y='956.0' font-size='15' fill='#b42318' font-weight='normal' text-anchor='start' >90</text>
+<rect x='640.0' y='944.0' width='0.0' height='20.0' rx='3' fill='#0e7490' stroke='none' stroke-width='1' opacity='1.0'/>
+<text x='650.0' y='958.0' font-size='13' fill='#475467' font-weight='normal' text-anchor='start' >0  hotspot · hot spot 90f · true negative</text>
+<line x1='60.0' y1='974.0' x2='1540.0' y2='974.0' stroke='#d0d5dd' stroke-width='0.7'/>
+<text x='60.0' y='1002.0' font-size='15' fill='#101828' font-weight='normal' text-anchor='start' >double_emissivity_correction</text>
+<text x='396.0' y='1002.0' font-size='15' fill='#b42318' font-weight='normal' text-anchor='start' >90</text>
+<rect x='640.0' y='990.0' width='6.5' height='20.0' rx='3' fill='#0e7490' stroke='none' stroke-width='1' opacity='1.0'/>
+<text x='656.5' y='1004.0' font-size='13' fill='#0e7490' font-weight='normal' text-anchor='start' >6  fever · hot spot 90f · 5 episode(s) · true negative</text>
+<line x1='60.0' y1='1020.0' x2='1540.0' y2='1020.0' stroke='#d0d5dd' stroke-width='0.7'/>
+<text x='60.0' y='1048.0' font-size='15' fill='#101828' font-weight='normal' text-anchor='start' >L2_hot_animal_cold_herd</text>
+<text x='396.0' y='1048.0' font-size='15' fill='#b42318' font-weight='normal' text-anchor='start' >71</text>
+<rect x='640.0' y='1036.0' width='77.3' height='20.0' rx='3' fill='#027a48' stroke='none' stroke-width='1' opacity='1.0'/>
+<text x='727.3' y='1050.0' font-size='13' fill='#027a48' font-weight='normal' text-anchor='start' >71  fever · 8 episode(s) · true positive</text>
+<line x1='60.0' y1='1066.0' x2='1540.0' y2='1066.0' stroke='#d0d5dd' stroke-width='0.7'/>
+<text x='60.0' y='1094.0' font-size='15' fill='#101828' font-weight='normal' text-anchor='start' >dense_pen_20_animals</text>
+<text x='396.0' y='1094.0' font-size='15' fill='#b42318' font-weight='normal' text-anchor='start' >60</text>
+<rect x='640.0' y='1082.0' width='54.5' height='20.0' rx='3' fill='#027a48' stroke='none' stroke-width='1' opacity='1.0'/>
+<text x='704.5' y='1096.0' font-size='13' fill='#027a48' font-weight='normal' text-anchor='start' >50  fever · hot spot 10f · 1 episode(s) · true positive</text>
+<line x1='60.0' y1='1112.0' x2='1540.0' y2='1112.0' stroke='#d0d5dd' stroke-width='0.7'/>
+<text x='60.0' y='1140.0' font-size='15' fill='#101828' font-weight='normal' text-anchor='start' >camera_covered_42c</text>
+<text x='396.0' y='1140.0' font-size='15' fill='#b42318' font-weight='normal' text-anchor='start' >60</text>
+<rect x='640.0' y='1128.0' width='0.0' height='20.0' rx='3' fill='#0e7490' stroke='none' stroke-width='1' opacity='1.0'/>
+<text x='650.0' y='1142.0' font-size='13' fill='#475467' font-weight='normal' text-anchor='start' >0  fault · true negative</text>
+<line x1='60.0' y1='1158.0' x2='1540.0' y2='1158.0' stroke='#d0d5dd' stroke-width='0.7'/>
+<text x='60.0' y='1186.0' font-size='15' fill='#101828' font-weight='normal' text-anchor='start' >L3_herd_wide_rise_fast</text>
+<text x='396.0' y='1186.0' font-size='15' fill='#b42318' font-weight='normal' text-anchor='start' >11</text>
+<rect x='640.0' y='1174.0' width='12.0' height='20.0' rx='3' fill='#027a48' stroke='none' stroke-width='1' opacity='1.0'/>
+<text x='662.0' y='1188.0' font-size='13' fill='#027a48' font-weight='normal' text-anchor='start' >11  fever · 1 episode(s) · true positive</text>
+<line x1='60.0' y1='1204.0' x2='1540.0' y2='1204.0' stroke='#d0d5dd' stroke-width='0.7'/>
+<text x='60.0' y='1232.0' font-size='15' fill='#101828' font-weight='normal' text-anchor='start' >L3_slow_rise_window_2min</text>
+<text x='396.0' y='1232.0' font-size='15' fill='#475467' font-weight='normal' text-anchor='start' >0</text>
+<rect x='640.0' y='1220.0' width='0.0' height='20.0' rx='3' fill='#b54708' stroke='none' stroke-width='1' opacity='1.0'/>
+<text x='650.0' y='1234.0' font-size='13' fill='#475467' font-weight='normal' text-anchor='start' >0  no_fever · false negative</text>
+<line x1='60.0' y1='1250.0' x2='1540.0' y2='1250.0' stroke='#d0d5dd' stroke-width='0.7'/>
+<text x='60.0' y='1278.0' font-size='15' fill='#101828' font-weight='normal' text-anchor='start' >L3_slow_rise_window_1h</text>
+<text x='396.0' y='1278.0' font-size='15' fill='#b42318' font-weight='normal' text-anchor='start' >404</text>
+<rect x='640.0' y='1266.0' width='440.0' height='20.0' rx='3' fill='#027a48' stroke='none' stroke-width='1' opacity='1.0'/>
+<text x='1090.0' y='1280.0' font-size='13' fill='#027a48' font-weight='normal' text-anchor='start' >404  fever · 2 episode(s) · true positive</text>
+<line x1='60.0' y1='1296.0' x2='1540.0' y2='1296.0' stroke='#d0d5dd' stroke-width='0.7'/>
+<text x='60.0' y='1324.0' font-size='15' fill='#101828' font-weight='normal' text-anchor='start' >ambient_swing_plus_fever</text>
+<text x='396.0' y='1324.0' font-size='15' fill='#b42318' font-weight='normal' text-anchor='start' >60</text>
+<rect x='640.0' y='1312.0' width='65.3' height='20.0' rx='3' fill='#027a48' stroke='none' stroke-width='1' opacity='1.0'/>
+<text x='715.3' y='1326.0' font-size='13' fill='#027a48' font-weight='normal' text-anchor='start' >60  fever · 2 episode(s) · true positive</text>
+<line x1='60.0' y1='1342.0' x2='1540.0' y2='1342.0' stroke='#d0d5dd' stroke-width='0.7'/>
+<rect x='60.0' y='1366.0' width='14.0' height='14.0' rx='2' fill='#027a48' stroke='none' stroke-width='1' opacity='1.0'/>
+<text x='82.0' y='1378.0' font-size='13' fill='#475467' font-weight='normal' text-anchor='start' >true positive</text>
+<rect x='310.0' y='1366.0' width='14.0' height='14.0' rx='2' fill='#0e7490' stroke='none' stroke-width='1' opacity='1.0'/>
+<text x='332.0' y='1378.0' font-size='13' fill='#475467' font-weight='normal' text-anchor='start' >true negative</text>
+<rect x='560.0' y='1366.0' width='14.0' height='14.0' rx='2' fill='#b42318' stroke='none' stroke-width='1' opacity='1.0'/>
+<text x='582.0' y='1378.0' font-size='13' fill='#475467' font-weight='normal' text-anchor='start' >false positive</text>
+<rect x='810.0' y='1366.0' width='14.0' height='14.0' rx='2' fill='#b54708' stroke='none' stroke-width='1' opacity='1.0'/>
+<text x='832.0' y='1378.0' font-size='13' fill='#475467' font-weight='normal' text-anchor='start' >false negative</text>
+<text x='60.0' y='1428.0' font-size='18' fill='#101828' font-weight='bold' text-anchor='start' >OUTCOME TALLY — 15 scenarios</text>
+<rect x='330.0' y='1440.0' width='16.0' height='16.0' rx='2' fill='#027a48' stroke='none' stroke-width='1' opacity='1.0'/>
+<text x='354.0' y='1453.0' font-size='13' fill='#475467' font-weight='normal' text-anchor='start' >true positive</text>
+<rect x='570.0' y='1440.0' width='16.0' height='16.0' rx='2' fill='#0e7490' stroke='none' stroke-width='1' opacity='1.0'/>
+<text x='594.0' y='1453.0' font-size='13' fill='#475467' font-weight='normal' text-anchor='start' >true negative</text>
+<rect x='810.0' y='1440.0' width='16.0' height='16.0' rx='2' fill='#b42318' stroke='none' stroke-width='1' opacity='1.0'/>
+<text x='834.0' y='1453.0' font-size='13' fill='#475467' font-weight='normal' text-anchor='start' >false positive</text>
+<rect x='1050.0' y='1440.0' width='16.0' height='16.0' rx='2' fill='#b54708' stroke='none' stroke-width='1' opacity='1.0'/>
+<text x='1074.0' y='1453.0' font-size='13' fill='#475467' font-weight='normal' text-anchor='start' >false negative</text>
+<text x='60.0' y='1488.0' font-size='13' fill='#475467' font-weight='normal' text-anchor='start' >before (unfixed)</text>
+<text x='60.0' y='1540.0' font-size='13' fill='#475467' font-weight='normal' text-anchor='start' >after (fixed)</text>
+<text x='354.0' y='1494.0' font-size='26' fill='#101828' font-weight='bold' text-anchor='start' >7</text>
+<text x='354.0' y='1546.0' font-size='26' fill='#101828' font-weight='bold' text-anchor='start' >7</text>
+<text x='594.0' y='1494.0' font-size='26' fill='#101828' font-weight='bold' text-anchor='start' >4</text>
+<text x='594.0' y='1546.0' font-size='26' fill='#101828' font-weight='bold' text-anchor='start' >7</text>
+<text x='834.0' y='1494.0' font-size='26' fill='#b42318' font-weight='bold' text-anchor='start' >3</text>
+<text x='834.0' y='1546.0' font-size='26' fill='#101828' font-weight='bold' text-anchor='start' >0</text>
+<text x='1074.0' y='1494.0' font-size='26' fill='#b42318' font-weight='bold' text-anchor='start' >1</text>
+<text x='1074.0' y='1546.0' font-size='26' fill='#b42318' font-weight='bold' text-anchor='start' >1</text>
+<text x='60.0' y='1586.0' font-size='26' fill='#101828' font-weight='bold' text-anchor='start' >3 · FEVER vs ENVIRONMENT — one pig, frame by frame</text>
+<text x='60.0' y='1614.0' font-size='16' fill='#475467' font-weight='normal' text-anchor='start' >Ambient and sensor drift are removed before this line is drawn. What is left is the animal.</text>
+<rect x='190.0' y='1699.0' width='1040.0' height='46.1' rx='0' fill='#b42318' stroke='none' stroke-width='1' opacity='0.07'/>
+<rect x='190.0' y='1745.1' width='1040.0' height='11.5' rx='0' fill='#b54708' stroke='none' stroke-width='1' opacity='0.07'/>
+<line x1='190.0' y1='1745.1' x2='1230.0' y2='1745.1' stroke='#b54708' stroke-width='1.6' stroke-dasharray='6 4'/>
+<text x='1240.0' y='1750.1' font-size='13' fill='#b54708' font-weight='normal' text-anchor='start' >fever floor 37.5 °C</text>
+<line x1='190.0' y1='2056.0' x2='1230.0' y2='2056.0' stroke='#d0d5dd' stroke-width='0.7'/>
+<text x='178.0' y='2061.0' font-size='13' fill='#475467' font-weight='normal' text-anchor='end' >24</text>
+<line x1='190.0' y1='2009.9' x2='1230.0' y2='2009.9' stroke='#d0d5dd' stroke-width='0.7'/>
+<text x='178.0' y='2014.9' font-size='13' fill='#475467' font-weight='normal' text-anchor='end' >26</text>
+<line x1='190.0' y1='1963.9' x2='1230.0' y2='1963.9' stroke='#d0d5dd' stroke-width='0.7'/>
+<text x='178.0' y='1968.9' font-size='13' fill='#475467' font-weight='normal' text-anchor='end' >28</text>
+<line x1='190.0' y1='1917.8' x2='1230.0' y2='1917.8' stroke='#d0d5dd' stroke-width='0.7'/>
+<text x='178.0' y='1922.8' font-size='13' fill='#475467' font-weight='normal' text-anchor='end' >30</text>
+<line x1='190.0' y1='1871.8' x2='1230.0' y2='1871.8' stroke='#d0d5dd' stroke-width='0.7'/>
+<text x='178.0' y='1876.8' font-size='13' fill='#475467' font-weight='normal' text-anchor='end' >32</text>
+<line x1='190.0' y1='1825.7' x2='1230.0' y2='1825.7' stroke='#d0d5dd' stroke-width='0.7'/>
+<text x='178.0' y='1830.7' font-size='13' fill='#475467' font-weight='normal' text-anchor='end' >34</text>
+<line x1='190.0' y1='1779.6' x2='1230.0' y2='1779.6' stroke='#d0d5dd' stroke-width='0.7'/>
+<text x='178.0' y='1784.6' font-size='13' fill='#475467' font-weight='normal' text-anchor='end' >36</text>
+<line x1='190.0' y1='1733.6' x2='1230.0' y2='1733.6' stroke='#d0d5dd' stroke-width='0.7'/>
+<text x='178.0' y='1738.6' font-size='13' fill='#475467' font-weight='normal' text-anchor='end' >38</text>
+<line x1='190.0' y1='1687.5' x2='1230.0' y2='1687.5' stroke='#d0d5dd' stroke-width='0.7'/>
+<text x='178.0' y='1692.5' font-size='13' fill='#475467' font-weight='normal' text-anchor='end' >40</text>
+<text x='178.0' y='1662.0' font-size='13' fill='#475467' font-weight='normal' text-anchor='end' >°C</text>
+<line x1='190.0' y1='2056.0' x2='1230.0' y2='2056.0' stroke='#101828' stroke-width='1.5'/>
+<text x='190.0' y='2078.0' font-size='12' fill='#475467' font-weight='normal' text-anchor='middle' >0s</text>
+<text x='333.1' y='2078.0' font-size='12' fill='#475467' font-weight='normal' text-anchor='middle' >60s</text>
+<text x='476.2' y='2078.0' font-size='12' fill='#475467' font-weight='normal' text-anchor='middle' >120s</text>
+<text x='619.4' y='2078.0' font-size='12' fill='#475467' font-weight='normal' text-anchor='middle' >180s</text>
+<text x='762.5' y='2078.0' font-size='12' fill='#475467' font-weight='normal' text-anchor='middle' >240s</text>
+<text x='905.6' y='2078.0' font-size='12' fill='#475467' font-weight='normal' text-anchor='middle' >300s</text>
+<text x='1048.7' y='2078.0' font-size='12' fill='#475467' font-weight='normal' text-anchor='middle' >360s</text>
+<text x='1191.8' y='2078.0' font-size='12' fill='#475467' font-weight='normal' text-anchor='middle' >420s</text>
+<polyline points='190.0,2009.9 199.5,2009.9 209.1,2009.9 218.6,2009.9 228.2,2009.9 237.7,2009.9 247.2,2009.9 256.8,2009.9 266.3,2009.9 275.9,2009.9 285.4,2009.9 295.0,2009.9 304.5,2009.9 314.0,2009.9 323.6,2009.9 333.1,2009.9 342.7,2009.9 352.2,2009.9 361.7,2009.9 371.3,2009.9 380.8,2009.9 390.4,2009.9 399.9,2009.9 409.4,2009.9 419.0,2009.9 428.5,2009.9 438.1,2009.9 447.6,2009.9 457.2,2009.9 466.7,2009.9 476.2,2009.9 485.8,2009.9 495.3,2009.9 504.9,2009.9 514.4,2009.9 523.9,2009.9 533.5,2009.9 543.0,2009.9 552.6,2009.9 562.1,2009.9 571.7,2009.9 581.2,2009.9 590.7,2009.9 600.3,2009.9 609.8,2009.9 619.4,2009.9 628.9,2009.9 638.4,2009.9 648.0,2009.9 657.5,2009.9 667.1,2009.9 676.6,2009.9 686.1,2009.9 695.7,2009.9 705.2,2009.9 714.8,2009.9 724.3,2009.9 733.9,2009.9 743.4,2009.9 752.9,2009.9 762.5,2009.9 772.0,2009.9 781.6,2009.9 791.1,2009.9 800.6,2009.9 810.2,2009.9 819.7,2009.9 829.3,2009.9 838.8,2009.9 848.3,2009.9 857.9,2009.9 867.4,2009.9 877.0,2009.9 886.5,2009.9 896.1,2009.9 905.6,2009.9 915.1,2009.9 924.7,2009.9 934.2,2009.9 943.8,2009.9 953.3,2009.9 962.8,2009.9 972.4,2009.9 981.9,2009.9 991.5,2009.9 1001.0,2009.9 1010.6,2009.9 1020.1,2009.9 1029.6,2009.9 1039.2,2009.9 1048.7,2009.9 1058.3,2009.9 1067.8,2009.9 1077.3,2009.9 1086.9,2009.9 1096.4,2009.9 1106.0,2009.9 1115.5,2009.9 1125.0,2009.9 1134.6,2009.9 1144.1,2009.9 1153.7,2009.9 1163.2,2009.9 1172.8,2009.9 1182.3,2009.9 1191.8,2009.9 1201.4,2009.9 1210.9,2009.9 1220.5,2009.9 1230.0,2009.9' fill='none' stroke='#98a2b3' stroke-width='2.0' stroke-dasharray='4 4'/>
+<polyline points='190.0,1823.1 199.5,1821.9 209.1,1821.5 218.6,1824.2 228.2,1823.8 237.7,1823.9 247.2,1822.4 256.8,1824.2 266.3,1823.9 275.9,1822.2 285.4,1824.6 295.0,1823.6 304.5,1825.5 314.0,1820.4 323.6,1823.4 333.1,1825.4 342.7,1823.7 352.2,1825.3 361.7,1823.3 371.3,1822.1 380.8,1823.1 390.4,1826.4 399.9,1823.0 409.4,1826.2 419.0,1824.9 428.5,1824.2 438.1,1821.4 447.6,1822.5 457.2,1821.4 466.7,1820.0 476.2,1818.0 485.8,1815.9 495.3,1814.6 504.9,1813.9 514.4,1812.9 523.9,1810.2 533.5,1810.1 543.0,1808.8 552.6,1807.1 562.1,1806.0 571.7,1804.8 581.2,1805.8 590.7,1803.4 600.3,1802.2 609.8,1801.2 619.4,1799.4 628.9,1798.5 638.4,1798.1 648.0,1798.4 657.5,1794.9 667.1,1794.0 676.6,1794.2 686.1,1791.7 695.7,1792.0 705.2,1790.2 714.8,1789.9 724.3,1787.4 733.9,1787.9 743.4,1785.9 752.9,1785.2 762.5,1783.5 772.0,1782.1 781.6,1781.5 791.1,1780.1 800.6,1778.7 810.2,1777.9 819.7,1776.4 829.3,1775.6 838.8,1774.4 848.3,1772.7 857.9,1772.4 867.4,1770.9 877.0,1769.6 886.5,1769.2 896.1,1766.5 905.6,1766.7 915.1,1765.9 924.7,1764.4 934.2,1763.2 943.8,1761.7 953.3,1760.3 962.8,1761.3 972.4,1759.3 981.9,1756.8 991.5,1755.9 1001.0,1754.7 1010.6,1754.4 1020.1,1754.2 1029.6,1753.8 1039.2,1755.1 1048.7,1756.7 1058.3,1754.6 1067.8,1755.3 1077.3,1755.1 1086.9,1755.7 1096.4,1755.8 1106.0,1754.2 1115.5,1755.4 1125.0,1754.6 1134.6,1754.5 1144.1,1754.8 1153.7,1756.2 1163.2,1756.3 1172.8,1756.4 1182.3,1756.7 1191.8,1755.0 1201.4,1754.8 1210.9,1757.4 1220.5,1755.8 1230.0,1754.9' fill='none' stroke='#b54708' stroke-width='2.0'/>
+<polyline points='190.0,1800.4 199.5,1800.4 209.1,1800.4 218.6,1800.4 228.2,1800.4 237.7,1800.4 247.2,1800.4 256.8,1800.4 266.3,1800.4 275.9,1800.4 285.4,1800.4 295.0,1800.4 304.5,1800.4 314.0,1800.4 323.6,1800.4 333.1,1800.4 342.7,1800.4 352.2,1800.4 361.7,1800.4 371.3,1800.4 380.8,1800.4 390.4,1800.4 399.9,1800.4 409.4,1800.4 419.0,1800.4 428.5,1800.4 438.1,1799.1 447.6,1797.8 457.2,1796.6 466.7,1795.3 476.2,1794.0 485.8,1792.8 495.3,1791.5 504.9,1790.2 514.4,1789.0 523.9,1787.7 533.5,1786.4 543.0,1785.2 552.6,1783.9 562.1,1782.6 571.7,1781.4 581.2,1780.1 590.7,1778.8 600.3,1777.6 609.8,1776.3 619.4,1775.0 628.9,1773.8 638.4,1772.5 648.0,1771.2 657.5,1770.0 667.1,1768.7 676.6,1767.4 686.1,1766.2 695.7,1764.9 705.2,1763.6 714.8,1762.4 724.3,1761.1 733.9,1759.8 743.4,1758.6 752.9,1757.3 762.5,1756.0 772.0,1754.8 781.6,1753.5 791.1,1752.2 800.6,1751.0 810.2,1749.7 819.7,1748.4 829.3,1747.2 838.8,1745.9 848.3,1744.6 857.9,1743.4 867.4,1742.1 877.0,1740.8 886.5,1739.6 896.1,1738.3 905.6,1737.0 915.1,1735.8 924.7,1734.5 934.2,1733.2 943.8,1732.0 953.3,1730.7 962.8,1729.4 972.4,1728.2 981.9,1726.9 991.5,1725.6 1001.0,1724.4 1010.6,1724.4 1020.1,1724.4 1029.6,1724.4 1039.2,1724.4 1048.7,1724.4 1058.3,1724.4 1067.8,1724.4 1077.3,1724.4 1086.9,1724.4 1096.4,1724.4 1106.0,1724.4 1115.5,1724.4 1125.0,1724.4 1134.6,1724.4 1144.1,1724.4 1153.7,1724.4 1163.2,1724.4 1172.8,1724.4 1182.3,1724.4 1191.8,1724.4 1201.4,1724.4 1210.9,1724.4 1220.5,1724.4 1230.0,1724.4' fill='none' stroke='#101828' stroke-width='3.0'/>
+<polyline points='190.0,1799.1 199.5,1795.9 209.1,1801.5 218.6,1795.1 228.2,1800.7 237.7,1797.9 247.2,1801.1 256.8,1801.1 266.3,1799.2 275.9,1798.8 285.4,1799.2 295.0,1799.8 304.5,1801.3 314.0,1795.6 323.6,1798.9 333.1,1803.6 342.7,1797.7 352.2,1801.1 361.7,1800.0 371.3,1797.8 380.8,1797.1 390.4,1796.1 399.9,1800.2 409.4,1801.1 419.0,1800.8 428.5,1804.7 438.1,1799.8 447.6,1802.9 457.2,1796.8 466.7,1797.8 476.2,1794.4 485.8,1792.8 495.3,1793.5 504.9,1791.5 514.4,1786.1 523.9,1785.4 533.5,1783.7 543.0,1787.2 552.6,1786.4 562.1,1788.4 571.7,1777.7 581.2,1781.2 590.7,1779.0 600.3,1778.0 609.8,1778.6 619.4,1775.8 628.9,1774.5 638.4,1768.8 648.0,1771.6 657.5,1765.1 667.1,1770.1 676.6,1774.0 686.1,1764.5 695.7,1765.5 705.2,1761.4 714.8,1762.0 724.3,1763.6 733.9,1758.2 743.4,1757.7 752.9,1761.5 762.5,1756.7 772.0,1753.0 781.6,1761.2 791.1,1751.8 800.6,1753.2 810.2,1749.1 819.7,1745.4 829.3,1745.2 838.8,1744.7 848.3,1748.7 857.9,1745.8 867.4,1739.9 877.0,1739.5 886.5,1738.2 896.1,1738.0 905.6,1735.8 915.1,1737.1 924.7,1734.6 934.2,1729.9 943.8,1734.3 953.3,1736.5 962.8,1732.8 972.4,1730.6 981.9,1727.1 991.5,1725.0 1001.0,1728.0 1010.6,1722.6 1020.1,1728.8 1029.6,1727.4 1039.2,1725.9 1048.7,1728.7 1058.3,1720.8 1067.8,1725.8 1077.3,1725.1 1086.9,1728.0 1096.4,1722.9 1106.0,1725.0 1115.5,1722.8 1125.0,1726.5 1134.6,1725.1 1144.1,1722.7 1153.7,1720.4 1163.2,1721.6 1172.8,1727.6 1182.3,1732.2 1191.8,1725.9 1201.4,1727.2 1210.9,1728.1 1220.5,1723.7 1230.0,1724.5' fill='none' stroke='#0e7490' stroke-width='2.4'/>
+<line x1='657.5' y1='1676.0' x2='657.5' y2='2056.0' stroke='#0e7490' stroke-width='1.4' stroke-dasharray='3 5'/>
+<text x='663.5' y='1690.0' font-size='13' fill='#0e7490' font-weight='bold' text-anchor='start' >first alarm 196s</text>
+<line x1='1340' y1='1676' x2='1374' y2='1676' stroke='#101828' stroke-width='3'/>
+<text x='1382.0' y='1681.0' font-size='13' fill='#475467' font-weight='normal' text-anchor='start' >true pig skin temperature</text>
+<line x1='1340' y1='1700' x2='1374' y2='1700' stroke='#98a2b3' stroke-width='3' stroke-dasharray='4 4'/>
+<text x='1382.0' y='1705.0' font-size='13' fill='#475467' font-weight='normal' text-anchor='start' >ambient air</text>
+<line x1='1340' y1='1724' x2='1374' y2='1724' stroke='#b54708' stroke-width='3'/>
+<text x='1382.0' y='1729.0' font-size='13' fill='#475467' font-weight='normal' text-anchor='start' >legacy 3x3 hotspot scalar</text>
+<line x1='1340' y1='1748' x2='1374' y2='1748' stroke='#0e7490' stroke-width='3'/>
+<text x='1382.0' y='1753.0' font-size='13' fill='#475467' font-weight='normal' text-anchor='start' >pipeline zone peak</text>
+<text x='60.0' y='2122.0' font-size='15' fill='#101828' font-weight='normal' text-anchor='start' >The first alarm is at 196 s with the pig at 36.4 °C — below the absolute floor. The herd-relative layer got there 80 s before the animal crossed 37.5 °C (276 s).</text>
+<text x='60.0' y='2146.0' font-size='15' fill='#475467' font-weight='normal' text-anchor='start' >Air (grey) is 12 °C below the animal and never enters the verdict directly. In the matrix, a ±6 °C swing on a healthy pen produced 0 alarms.</text>
+<line x1='60.0' y1='2206.0' x2='1540.0' y2='2206.0' stroke='#d0d5dd' stroke-width='1'/>
+<text x='60.0' y='2234.0' font-size='13' fill='#475467' font-weight='normal' text-anchor='start' >Sources: config.py (thresholds, each anchor listed inline) · tests/validate_zones.py (15 scenarios) · tests/validation_results*.json · PMC7204508, PMC8541399, Soerensen 2014, Schmidt 2013.</text>
+<text x='60.0' y='2254.0' font-size='13' fill='#475467' font-weight='normal' text-anchor='start' >Synthetic-scene results. No threshold here has been measured on this herd; the published spread (33.6–36.3 °C) makes them a calibration target, not an accuracy claim.</text>
+<text x='60.0' y='2274.0' font-size='10' fill='#475467' font-weight='normal' text-anchor='start' > </text></svg>

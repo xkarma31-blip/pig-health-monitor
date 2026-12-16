@@ -38,11 +38,60 @@ TA_SHIFT = 8.0
 # dtparam=i2c_arm_baudrate=100000 (raise to 400000 only on short, stable wiring)
 I2C_CLOCK_HZ = 100000
 
-# --- Thermal thresholds (Celsius) — from config.h ---------------------
-PIG_TEMP_NORMAL_MIN = 38.5
-PIG_TEMP_NORMAL_MAX = 39.5
-PIG_TEMP_FEVER = 40.0
-PIG_TEMP_HYPERTHERMIA = 41.0
+# --- Thermal thresholds (Celsius) — SKIN domain, measured -----------------
+#
+# 2026-12-02: these four values used to be the bench firmware's RECTAL numbers
+# (38.5 / 39.5 / 40.0 / 41.0) compared straight against MLX90640 pixels. That
+# is a category error. The camera measures emitted radiance from SKIN, and pig
+# skin at the ear base sits roughly 3-5 C below core (vasoconstriction plus the
+# thermal gradient across the tissue), so the old floors were above what a real
+# animal can read: on live pigs the absolute layer could never fire.
+#
+# The core values are kept, because they are the veterinary reference every
+# threshold is argued against:
+PIG_CORE_NORMAL_MIN = 38.5
+PIG_CORE_NORMAL_MAX = 39.5
+PIG_CORE_FEVER = 40.0
+PIG_CORE_HYPERTHERMIA = 41.0
+#
+# ...and the values actually compared against pixels are now measured skin
+# temperatures. Each anchor below is a published ear-base / skin measurement on
+# live pigs, not a conversion of the core numbers (the core-to-skin offset is
+# NOT constant — it shrinks as fever develops, because a febrile pig vasodilates
+# and perfuses the ear harder).
+#
+#   34.3 C  lowest measured healthy ear-base mean, 34.3 +/- 0.33 C over 4 score
+#           groups on commercial slaughter pigs (Front. Vet. Sci. 2020, tail
+#           lesion study, PMC7204508). Corroborated by the 34.8 C needle probe
+#           under the ear-base skin of a live sow (Soerensen et al. 2014).
+#   36.7 C  hottest skin temperature over ear/inguinal/neck before an
+#           experimental ASF fever, i.e. the hottest a healthy animal read.
+#           PROVENANCE: this is the 0-dpi value of the ASF skin trajectory as
+#           summarised in Agriculture 2023, 13(3):520 (secondary citation).
+#           PMC8541399 itself reports max Tsk 35.0 C at 2 dpi rising to 38.5 C
+#           at 3 dpi. Both are consistent with 36.7 C as a pre-fever ceiling;
+#           do not attribute the 36.7 C number to PMC8541399 directly.
+#   38.5 C  the first febrile day (3 dpi) in PMC8541399, where Tcore was
+#           40.1 +/- 0.4 C (it reached 41.0 C only at 7 dpi). Fever crosses
+#           from 36.7 to 38.5 on the skin while core goes 38.9 -> 40.1.
+#   39.7 C  the plateau at 5 dpi (39.7-40.1 C through 8 dpi).
+#
+# So: normal band = the measured healthy range; fever floor = the midpoint of
+# the two measured classes (36.7 and 38.5 -> 37.6) biased 0.1 C toward
+# specificity, because a false fever on a sun-baked surface costs trust and the
+# herd-relative + temporal layers already cover the 1.5 C band below it;
+# hyperthermia = just under the measured fever plateau.
+#
+# NOTE ON ACCURACY: the published healthy ear-base / eye-surface spread runs
+# 33.6-36.3 C depending on instrument and site (Schmidt 2013 reports a 2.7 C
+# gap between two IR methods on the same pigs). These constants are therefore a
+# calibration TARGET, not a measured property of this herd. The pipeline is
+# built to depend on them as little as possible: two of its three layers are
+# relative (own history, pennates).
+PIG_TEMP_NORMAL_MIN = 34.3
+PIG_TEMP_NORMAL_MAX = 36.7
+PIG_TEMP_FEVER = 37.5
+PIG_TEMP_HYPERTHERMIA = 39.5
 
 AMBIENT_COMP_ENABLE = True
 AMBIENT_COMP_ALPHA = 0.3     # EMA factor

@@ -15,7 +15,9 @@ original mic host, was lost).
 | WiFi role | SoftAP only (usually) | **client OR AP** — modular, same Python |
 
 **Preserved from firmware:** 4 Hz, emissivity 0.95, hotspot-3×3 vs center-4,
-ambient EMA solar comp, 4-frame average, thresholds 38.5 / 39.5 / 40.0 / 41.0,
+ambient EMA solar comp, 4-frame average, SKIN-domain thresholds
+34.3 / 36.7 / 37.5 / 39.5 (the rectal values 38.5 / 39.5 / 40.0 / 41.0 are kept
+as `PIG_CORE_*` for reference — the camera never sees core temperature),
 fail-safe errors, I²C scan verdict for 0x33.
 
 ---

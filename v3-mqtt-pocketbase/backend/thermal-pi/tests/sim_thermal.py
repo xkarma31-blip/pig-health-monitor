@@ -22,6 +22,16 @@ The chain modelled, in the order the real node applies it:
 The forward and inverse steps cancel to machine precision (that cancellation is
 itself asserted in the test suite), which is precisely why the Python layer must
 not apply a second emissivity correction.
+
+Temperature domain
+------------------
+`surface_c` is a SKIN temperature, because that is what the sensor sees. It is
+NOT 38.9 C (a rectal value): a healthy ear base measures 34.3-34.8 C
+(Front. Vet. Sci. 2020 / Soerensen 2014) and a fully developed fever puts it
+around 38.5-39.7 C (ASFV longitudinal, PMC8541399). Feeding rectal numbers into
+a skin-domain pipeline is what made the absolute fever floor unreachable, so
+the scenario values below are in the same domain as the thresholds in
+config.py. See test_radiometry.TestThresholdDomain.
 """
 
 from __future__ import annotations
@@ -63,9 +73,13 @@ class SimConfig:
     ambient_trend_c_per_s: float = 0.0
     solar_period_s: float = 900.0     # extra spike for the open-air case
     solar_gain_c: float = 0.0
-    # pigs
-    normal_c: float = 38.9
-    fever_rise_c: float = 2.6
+    # pigs — SKIN domain (ear base), not core. 35.2 C is mid-range across the
+    # measured healthy ear-base values: 34.3 +/- 0.33 (PMC7204508), 34.8
+    # (Soerensen needle probe), 35.19 median back-of-ear IRT (Schmidt 2013).
+    normal_c: float = 35.2
+    # Full-blown fever adds ~3.3 C of skin temperature: healthy max skin 36.7 C
+    # to the 39.7-40.1 C plateau (PMC8541399). Onset (3 dpi) is +1.8 C.
+    fever_rise_c: float = 3.3
     fever_start_s: float = 200.0
     fever_ramp_s: float = 240.0       # how long the fever takes to fully develop
     pig_ambient_slope: float = 0.15   # C pig surface per C ambient (Jia r=0.26)
