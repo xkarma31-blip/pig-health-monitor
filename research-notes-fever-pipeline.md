@@ -78,6 +78,8 @@ Soerensen et al. (2014) [4] found ear base emissivity = **0.978** — highest of
 
 **But — and this is critical** — the ear base is still affected by ambient temperature. Jia et al. found a correlation coefficient of **0.26** between ear root temperature and air temperature. So you can't ignore ambient even with the best ROI.
 
+(Note: the ear base reads roughly 34–36 °C on a healthy pig, not 38.5–39.5 °C. See the thresholds section below.)
+
 ### 3. Drift Compensation Is Non-Negotiable for Low-Cost Sensors
 
 Jiao & Jiao (2022) [1] showed that uncooled cameras (like your MLX90640) drift **>2°C in 80 seconds** as the camera heats up. This is a hardware-level issue requiring active compensation strategies.
@@ -120,6 +122,53 @@ Jiao & Jiao (2022) [1] showed that uncooled cameras (like your MLX90640) drift *
 | Hot afternoon (solar heating) | Correctly NOT flagged after compensation | — |
 | True fever + cough | fever_high_confidence | 100% |
 | True fever without cough | fever_suspected (monitor) | 68% |
+
+---
+
+## Thresholds: the numbers are CORE temperatures, the sensor sees SKIN
+
+This is the single largest correctness issue in the thermal arm, and it survived
+many revisions because the two columns below were never put side by side.
+
+Until 2026-12-02 `thermal-pi/config.py` carried four values — `38.5 / 39.5 /
+40.0 / 41.0` — copied from the ESP32 bench firmware. Those are **rectal**
+temperatures. They were compared directly against MLX90640 pixels, which measure
+**skin** radiance. Pig skin runs several degrees below core, so the fever floor
+at 40.0 °C sat above anything a live ear base can read: the absolute detection
+layer could never fire on a real animal, and only the relative layers
+(herd-relative, temporal) were doing any work.
+
+The thresholds are now derived from measured skin values instead:
+
+| Threshold | Old (rectal) | New (skin) | Measured anchor for the new value |
+|---|---|---|---|
+| `PIG_TEMP_NORMAL_MIN` | 38.5 | **34.3** | lowest measured healthy ear-base mean, 34.3 ± 0.33 °C (Front. Vet. Sci. 2020, PMC7204508) |
+| `PIG_TEMP_NORMAL_MAX` | 39.5 | **36.7** | maximum skin over ear/inguinal/neck on a healthy pig, 36.7 °C at 0 dpi (ASFV, PMC8541399) |
+| `PIG_TEMP_FEVER` | 40.0 | **37.5** | midpoint of the two measured classes (36.7 healthy vs 38.5 at fever onset), biased 0.1 °C toward specificity |
+| `PIG_TEMP_HYPERTHERMIA` | 41.0 | **39.5** | just under the measured fever plateau, 39.7–40.1 °C at 5–8 dpi (ASFV, PMC8541399) |
+
+The rectal values are kept as `PIG_CORE_*`. They remain the veterinary reference
+— it is just that the camera cannot observe them.
+
+Two things this deliberately does **not** do:
+
+1. **No fixed core-to-skin offset.** It is tempting to subtract a constant (say
+   3.6 °C, the Schmidt 2013 median back-of-ear IRT vs rectal difference) from each
+   rectal value. That is wrong at the top of the range: in the ASFV series core
+   rose 38.9 → 41.0 °C (+2.1) while skin rose 36.7 → 40.1 °C (+3.4). A febrile pig
+   vasodilates and perfuses the ear harder, so the offset *shrinks* as fever
+   develops. One additive constant would put `HYPERTHERMIA` ~2 °C too low.
+2. **No claim of transferability.** These anchors are ear base, indoor, mostly
+   adult animals. An open-air Philippine pen at 2 m with a 110° lens will read
+   different values, and Jia et al. (2020) found ear-root temperature still
+   correlated at r = 0.26 with air temperature. The four constants are the right
+   *shape*; the values must be re-anchored against paired (rectal thermometer,
+   thermal ROI) readings from this herd before any accuracy claim is made.
+
+The measured spread is wide enough that this is a calibration target, not a
+finished number: published ear-base means run 33.6 to 36.3 °C depending on the
+instrument (PMC10212648 compares two IR thermometers on the same pigs and gets
+36.3 vs 33.6 °C — a 2.7 °C instrument-to-instrument gap).
 
 ---
 

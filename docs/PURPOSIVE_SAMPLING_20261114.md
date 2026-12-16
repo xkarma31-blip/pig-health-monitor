@@ -20,7 +20,7 @@
 | S3 | Mechanical ventilation / closed barn | Exclude | Outside the studied environment `[PROPOSED]` |
 | S4 | 2.4 GHz Wi-Fi feasible to the pen (AP `PigPulse`, ch 6) or recording can run offline on the Pi | Include | Deployment reality `[MEASURED 2026-11-13; DOC CANON.md]` |
 | S5 | Camera and thermal sensor mountable at the assumed geometry (animal height; ≈2.0 m distance) | Include | System geometry `[CODE backend/thermal-pi/config.py; DOC CANON.md:640-652]` |
-| S6 | Pen under 40 °C floor-gate conflicts (e.g. solar-loaded surfaces dominating the view) | Review | `absolute_fever_floor 40.0` + `solar 0.1` guard `[CODE radiometry.py, config.py]` |
+| S6 | Pen under 40 °C floor-gate conflicts (e.g. solar-loaded surfaces dominating the view) | Review | `absolute_fever_floor 37.5` (skin domain) + `solar 0.1` guard `[CODE radiometry.py, config.py]` |
 
 ## 3. Data (segment) criteria
 

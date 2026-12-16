@@ -262,7 +262,7 @@ curl -L -o testdata.rar "https://ndownloader.figshare.com/files/59235746"
 - Train on AudioSet pig subset first, then fine-tune on aSwine + MAP-DA + MAF
 
 ### Rule-based fever (NO dataset needed)
-- Threshold: >39.5 °C absolute OR >1.5 °C above 7-day zone baseline
+- Threshold: >37.5 °C absolute in the SKIN domain (the rectal 40.0 °C floor is unreachable — see `thermal-pi/config.py`) OR >1.5 °C above the zone's own rolling baseline
 - Environmental compensation: BME280 (validated by GRU-AE study)
 
 ### What you CANNOT get from public data

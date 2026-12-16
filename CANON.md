@@ -9,7 +9,10 @@
 > the wire, or the databases — not from a spec sheet). **Section 0.9's widget
 > and thermal claims were verified 2026-11-17.** **§0.1's SHT45 live status was
 > re-measured 2026-11-21.** **§6 open items and the edge-remediation deploy were
-> re-measured 2026-11-29 (§0.11).** The previous full verification was 2026-10-29.
+> re-measured 2026-11-29 (§0.11).** **§0.12 and §0.13 (timer boot proof, the
+> 2.5-day power outage, dongle flapping, the prepared `eth0` switch, and the
+> rewritten watchdog) were re-measured 2026-12-07.** The previous full
+> verification was 2026-10-29.
 >
 > **2026-11-21 12:16 PST — see §0.2 for the post-mortem of today's Barn AP /
 > WAN-dongle outage, including operator-inflicted damage and the exact
@@ -327,6 +330,137 @@ gateway's 403 guards on `/_/` and `/admin/` still hold.
 | §6-9 | "no `/cctv` route" | still true of the **gateway**. But the read-only proxy serves a working **`/pi/cctv`** (live MJPEG) and Funnel republishes it — an undocumented public camera path. |
 | §2.4 | "the live config has exactly nine locations" | it has **eight**; the enumerated list also had eight. |
 | §6-11 | `PB_PASSWORD` unknown | the bridge still refuses to start without credentials, by design. |
+
+### 0.12 Deployment readiness — 2026-11-30 audit (read before next deploy)
+
+**Source-of-truth warning.** The working tree contains uncommitted hardening in
+`backend/workers/cloud_sync.py` and its 48-test suite. The canonical service is
+still running PID 1822200 started **09:57:01 PST**, before the final source edit
+at **12:24:02 +0800**. A deploy/restart is required before this code is live;
+do not assume the running worker contains the new hardening.
+
+**Pi→cloud idempotency.** Deterministic SHA-256 destination IDs
+(`collection\0source_id`, first 15 hex chars) are now applied to all three
+synced collections. Only a GET-confirmed nested `validation_invalid_id` is
+idempotent success; transport/auth/server/uncertain-ack failures no longer
+increment the schema-drift quarantine counter; per-record exceptions are
+isolated; malformed source/destination IDs are rejected; complete HTTP error
+bodies are parsed; quarantine re-arms on skipped passes; abort accounting keeps
+already-sent results. Insert→mark-synced order, era correction, guard, and
+acknowledgement order are unchanged. Worker suite 48/48; backend CI OK;
+`git diff --check` clean; critic loop PASS. CodeRabbit CLI auth unavailable.
+
+**Pi clock.** The guarded clock seed, NTP paths, and reboot evidence remain
+valid. The vendor `fake-hwclock-save.timer` drop-in was corrected to put
+`OnBootSec=30s` **after** the empty `OnCalendar=` reset. This ordering matters:
+systemd's timer documentation says an empty assignment resets earlier timer
+assignments, and an already-past `OnBootSec=` fires immediately on activation.
+The first attempt placed it before the reset and was silently ineffective;
+the corrected drop-in is verified on a real boot: `fake-hwclock-save.service`
+started at **monotonic 30.24 s**, then at 90.4 / 150.4 / 210.5 s (the 60 s
+`OnUnitActiveSec` cadence). `OnBootUSec=30s` and `OnUnitActiveUSec=1min` are
+both listed. No clock scripts/loaders/NTP were changed. Evidence:
+`/home/solrahk/sandbox/pigpulse-ch4/clock/timer_correction_verify.txt`.
+
+**8080 dashboard scope.** The `⬇ Download frame CSV` button / `/csv` route
+exports only the latest **24×32 thermal frame** (4,608 B live: 24 rows, 32
+values per row, no header/timestamp). It does **not** download telemetry
+history, WAVs, raw frames, CCTV, alerts, windows, or the Chapter 4 ZIP. `/data`
+is the current cached thermal snapshot. No bulk-export route exists. Evidence:
+`/home/solrahk/sandbox/pigpulse-ch4/clock/dashboard_download_audit.txt`.
+
+**Audio SNR on 8080.** `esp_audio_ingest._LevelAGC.snr_db()` exists but has no
+callers in repo or live source, and `/esp/status` does not expose SNR. The
+dashboard shows `nonzeroPct` as its signal-quality figure. The default
+`/esp/stream?rate=16000` is the Pi-leveled stream (AGC/high-pass), while
+`raw48` remains raw for the canonical classifier. Do not claim SNR is displayed
+or used as a dashboard gate. Evidence: live `/esp/status` readout plus repo
+`web_server.py`, `esp_audio_ingest.py`, and `static/index.html`.
+
+**Chapter 4 reconciliation.** Immutable `telemetry.csv` = 1,580,595 rows; later
+`reconcile.json` = 1,582,722; exact +2,127 rows were created between snapshots.
+Cloud insert-order backward steps (273 mic / 4 thermal) are replication-order
+artifacts, not clock skew. Evidence in `/home/solrahk/sandbox/pigpulse-ch4/clock/`.
+
+### 0.13 Pi uplink and availability — measured 2026-12-07
+
+**Topology (measured, not assumed).** The laptop is the Pi's router. Laptop
+`enxc8a36262b0ba` (USB `cdc_ncm`, MAC `c8:a3:62:62:b0:ba`) runs a
+NetworkManager **`ipv4.method=shared`** profile and holds `10.42.0.1/24`. The Pi
+reaches it over the tether as `eth1` — a **USB Realtek RTL8153** adapter
+(`00:e0:4c:68:04:be`) with `10.42.0.29/24` and default via `10.42.0.1`. The
+laptop's `192.168.69.0/24 via 10.42.0.29` route is re-added on every link-up by
+`/etc/NetworkManager/dispatcher.d/70-pigpulse-pi-route` (dnsmasq lease lookup by
+hostname `raspberrypi`, then mDNS, then a fallback).
+
+**Measured instability — the dongle, not the wire.** The Pi's `eth1` dropped
+carrier **5 times in 7.5 h**, each drop preceded by
+`r8152 … eth1: Tx status -2`. That is the documented RTL8153 reset pattern
+(`Tx timeout` → `Tx status -2` → USB reset), not a clean cable unplug:
+<https://github.com/raspberrypi/linux/issues/5239>. The laptop end uses a
+different driver (`cdc_ncm`) and showed no link flaps. Conclusion: the Pi-side
+USB dongle is the prime suspect; replacing the cable alone is unlikely to fix it.
+
+**Prepared fix — native `eth0` (dormant until the cable moves).** A profile
+`PigPulse tether (eth0)` now exists on the Pi: **static `10.42.0.29/24`**,
+gateway `10.42.0.1`, DNS `10.42.0.1`, `ipv4.route-metric=90`,
+`autoconnect=yes`, priority 10. Static addressing is deliberate: the laptop's
+`192.168.69.0/24` route and every doc/tool reference keep pointing at `.29`, and
+there is no DHCP-lease race when the Pi's MAC changes. Physical step: move the
+tether cable from the Pi's USB dongle to the built-in Ethernet port.
+**One-cable rule:** `eth0` (static `.29`) and `eth1` (DHCP, same `.29`) must
+never be active together. Rollback is moving the cable back; the profile is
+inert while `eth0` has no carrier and can be removed with
+`nmcli connection delete "PigPulse tether (eth0)"` (keyfile
+`/etc/NetworkManager/system-connections/PigPulse tether (eth0).nmconnection`). The laptop side was made static-safe too:
+`/etc/NetworkManager/dispatcher.d/70-pigpulse-pi-route` now resolves the Pi by
+lease → `getent ahostsv4 raspberrypi.local` → fallback `10.42.0.29` (it was
+`.28`, measured dead). Backup `70-pigpulse-pi-route.bak-20261207`.
+**Residual risk, deferred deliberately:** the laptop's shared-mode dnsmasq range
+is `10.42.0.10–10.42.0.254, 60m`, so `.29` is still inside the pool. If the Pi's
+old lease expires and a *different* DHCP client joins the tether, it could be
+handed `.29`. That needs a netplan/NM shared-range change, which would bounce
+the live link, so it belongs at the barn visit next to the cable move — not in
+this session.
+
+**EEE disabled on `eth0`.** `/etc/NetworkManager/dispatcher.d/50-eth0-eee-off`
+runs `ethtool --set-eee eth0 eee off` on every link-up. The Pi 4's `bcmgenet`
+plus Energy-Efficient Ethernet has a documented link-drop history
+(<https://forums.raspberrypi.com/viewtopic.php?f=28&t=305820>); EEE saves
+nothing on a short tether. Verified live: `EEE status: disabled`.
+
+**The AP is independent and stays.** `hostapd` binds **`wlan0` only**
+(`PigPulse`, ch 11); NetworkManager marks `wlan0` **unmanaged**; the NAT rule is
+`ip saddr 192.168.69.0/24 oifname != "wlan0" masquerade`, so it follows whichever
+WAN is up. Measured clients during this audit: CCTV `192.168.69.2`, ESP32
+`192.168.69.15`, phone `192.168.69.91`. Moving the WAN cable cannot disturb
+them. Do **not** turn the Pi into a repeater (AP+STA on one radio): it halves
+airtime, and the spare `wlan1` (RTL8188CUS) is 2.4 GHz-only and would sit on the
+AP's channel.
+
+**Power outage ≠ network outage.** The 2.5-day silence was **power**. Boot `-1`
+ends `2026-12-04 20:57:03` with no shutdown sequence; boot `0`'s kernel line is
+stamped `2026-12-04 20:57:09` by the fake-hwclock restore, then NTP jumped the
+clock to the true date. Uptime proves the real boot was `2026-12-07 ~00:35`.
+There is **no PoE HAT** (`/proc/device-tree/hat/product` empty), so an unplugged
+Ethernet cable cannot remove power; `throttled=0x0` shows no undervoltage. The
+power source needs a physical check (UPS / always-on outlet).
+
+**Watchdog gap closed.** `scripts/pigpulse_watch.py` used to raise on an
+unreachable Pi, so a dead Pi produced **no alert at all**. It now reports
+`PI_UNREACHABLE` after 180 s (and suppresses the Pi-derived conditions while
+unreachable), reports `TAILSCALE_LOGGED_OUT` when `BackendState=NeedsLogin`,
+and emits a recovery message after an outage of at least 5 min. Alerts still
+flow through the existing aria_sender pipe. Tested against a dead host in a
+throwaway `HOME`: only `PI_UNREACHABLE` fired, and recovery fired on the next
+healthy poll.
+
+**Tailscale key expiry.** The laptop logged out at `2026-12-07 07:56` because
+its node key expired (`nodeKeyExpired=true` → `NeedsLogin`). Tailscale's own
+guidance is to disable key expiry for trusted/remote devices:
+<https://tailscale.com/docs/features/access-control/key-expiry>. Do that for
+**both** the laptop and `pigpulse-pi` in the admin console; otherwise the same
+silent sync stall will recur.
 
 ### 0.7 Decision on record — the theme's accessibility FAILs are accepted
 
@@ -757,11 +891,15 @@ upstream, so the sync does not inherit the Pi's own WAN's flakiness (the Pi's
 uplink is a phone tether that re-enumerated at 20:39 on 2026-11-29). The phone
 still reads the **cloud** PocketBase.
 
-**Delivery semantics: at-least-once.** A source row is marked `synced=true`
-only *after* the cloud insert succeeds, so a crash mid-batch re-sends rather
-than loses. The destination may briefly hold a duplicate. The alternative —
-marking first — silently loses rows, which is the failure that hid the
-audio_events loss for days.
+**Delivery semantics: at-least-once, idempotent destination (see §0.12).**
+A source row is marked `synced=true` only *after* the cloud insert succeeds, so
+a crash mid-batch re-sends rather than loses. Since 2026-11-30 the worker uses
+a deterministic 15-character destination ID from `(collection, source_id)` and
+only treats a GET-confirmed `validation_invalid_id` duplicate as success, so
+re-delivery does not create a second destination row. The alternative — marking
+first — silently loses rows, which is the failure that hid the audio_events
+loss for days. The uncommitted worker must be restarted before this hardening
+is live; see §0.12.
 
 **Requires on the Pi (one time):**
 ```sh

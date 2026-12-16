@@ -78,7 +78,7 @@ flaw — it is the technical justification for the design that follows.
 Because absolute frame accuracy and ±3 °C long-term drift cannot be relied on,
 the pipeline must use **relative / baseline-referenced screening**: compare a
 **pen-level** statistic against that pen's own recent baseline rather than against
-an absolute 39.5 °C figure. Baseline referencing is precisely what cancels frame
+an absolute 37.5 °C skin figure. Baseline referencing is precisely what cancels frame
 error and long-term drift. **This is a defence strength, not a weakness** — but it
 must be described that way, with the datasheet conditions cited.
 

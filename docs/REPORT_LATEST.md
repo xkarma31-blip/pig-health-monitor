@@ -1,17 +1,16 @@
 # 📊 PigPulse — Daily Update
 
-**November 13, 2026 — 07:01 AM**
+**December 16, 2026 — 07:00 AM**
 
 ---
 
-**Total:** 7,593 words | 51,610 chars
+**Total:** 4,077 words | 26,599 chars
 
 ## 🔄 Changes Since Last Run
 
 - **📊 Gantt Chart**: 0 additions, 9 removals
 - **📝 Google Docs Checklist**: 10 additions, 10 removals
 - **✅ Capstone Checklist**: 0 additions, 9 removals
-- **📕 OneDrive Manuscript**: 10 additions, 10 removals
 - **📄 Concept Paper**: 10 additions, 3 removals
 - **📄 Holistic Briefing**: 10 additions, 3 removals
 - **📄 Decision Matrix**: 10 additions, 3 removals
@@ -149,185 +148,17 @@ Sugod na ug buhat sa sa protoype if ma abot na ang parts	FALSE		Mamalit sa mga n
 
 🔗 **Live:** [https://1drv.ms/w/c/9272348ac87b5645/IQCEtQsZDLghS7v1TAh9S8D2AWTQ6GaFFxaCBOuRiKOsEpw?e=mBIrJ7](https://1drv.ms/w/c/9272348ac87b5645/IQCEtQsZDLghS7v1TAh9S8D2AWTQ6GaFFxaCBOuRiKOsEpw?e=mBIrJ7)
 
-📊 **Stats:** 3,516 words | 25,011 chars
-
-### 📋 Document Structure:
-- **Keywords: TinyML, swine health monitoring, sound classification, thermal imaging, edge computing, smart farming.**
-- **4**
-- **This study developed PigPulse, a multimodal TinyML-based safeguard system for open-air swine farming that detects irregularities in pig vocalization patterns and pen-level fever using thermal imaging. It was designed to monitor pig health in real time using sound sensing an MLX 90640 thermal camera, (i suwat dayon diri kung unsay gi gamit, ras pi ba, esp, etc.) -based processing, and a companion mobile/web application for farmer alerts. The system was tested (asa na deploy and pila ka adlaw) to assess vocalization irregularitiy detection, fever detection accuracy, system latency, and overall reliability. The results showed that PigPulse successfully detected (unsay results nga nakuha pag deployment)  and identified elevated body temperature at the pig pen. (Diri kay mag hisgot siya about sa accuracy and precision sa sound detection). (Diri kay ang fever detection accuracy and thermal results). The system achieved (latency figure) latency for real-time alerts. However, (testing/deployment) revealed limitations such as (limits sa system). Overall, PigPulse proved to be functional prototype for early illness detection in open-air swine farming, though improvements in (accuracy and individual pig tracking noise filtering) is still needed.**
-- **4**
-- **This study developed PigPulse, a multimodal TinyML-based safeguard system for open-air swine farming that detects irregularities in pig vocalization patterns and pen-level fever using thermal imaging. It was designed to monitor pig health in real time using sound sensing an MLX 90640 thermal camera, (i suwat dayon diri kung unsay gi gamit, ras pi ba, esp, etc.) -based processing, and a companion mobile/web application for farmer alerts. The system was tested (asa na deploy and pila ka adlaw) to assess vocalization irregularitiy detection, fever detection accuracy, system latency, and overall reliability. The results showed that PigPulse successfully detected (unsay results nga nakuha pag deployment)  and identified elevated body temperature at the pig pen. (Diri kay mag hisgot siya about sa accuracy and precision sa sound detection). (Diri kay ang fever detection accuracy and thermal results). The system achieved (latency figure) latency for real-time alerts. However, (testing/deployment) revealed limitations such as (limits sa system). Overall, PigPulse proved to be functional prototype for early illness detection in open-air swine farming, though improvements in (accuracy and individual pig tracking noise filtering) is still needed.**
-- **4**
-- **The researchers would like to express their deepest gratitude to the Almighty Father for His constant guidance, strength, and blessing throughout the conduct of this study. His wisdom gave researchers clarity, courage, and perseverance in overcoming the challenges encountered during the research process. In moments of uncertainty, His presence provided direction and hope, making the completion if this study possible. To him be all the glory, honor, and praise.**
-- **The researchers would like to express their deepest gratitude to the Almighty Father for His constant guidance, strength, and blessing throughout the conduct of this study. His wisdom gave researchers clarity, courage, and perseverance in overcoming the challenges encountered during the research process. In moments of uncertainty, His presence provided direction and hope, making the completion if this study possible. To him be all the glory, honor, and praise.**
-- **iii**
-- **v**
-- **vi**
-- **1: The Problem and Its Setting**
-
-### Content:
-
-3. What is the overall performance of PigPulse as a swine health monitoring system in terms of: 
-
-3.1 monitoring reliability; 
-
-3.2 combined detection performance for coughing and fever; and 
-
-3.3 practical applicability for smallholder swine farm management? 
-
-By addressing these questions, the study aims to design and evaluate a practical and accessible system for real-time, non-intrusive detection of coughing and fever in open-air swine farming. 
-
- 
-
- 
-
- 
-
- 
-
- 
-
- 
-
-Objective of the Study 
-
-The purpose of this study is to develop PigPulse, a prototype safeguard system that can provide real time health monitoring for pigs in open air, group housed environments through the integration of cough detection and thermal imaging-based fever detection. The study aims to explore the potential of a low cost, non-intrusive tool for detecting these early physical signs of illness in pigs, and for notifying farmers so they can act before problems become worse.  
-
-Specifically, this study aims to: 
-
-12
-
-3.1 monitoring reliability; 
-
-3.2 combined detection performance for coughing and fever; and 
-
-3.3 practical applicability for smallholder swine farm management? 
-
-By addressing these questions, the study aims to design and evaluate a practical and accessible system for real-time, non-intrusive detection of coughing and fever in open-air swine farming. 
-
- 
-
- 
-
- 
-
- 
-
- 
-
- 
-
-Objective of the Study 
-
-The purpose of this study is to develop PigPulse, a prototype safeguard system that can provide real time health monitoring for pigs in open air, group housed environments through the integration of cough detection and thermal imaging-based fever detection. The study aims to explore the potential of a low cost, non-intrusive tool for detecting these early physical signs of illness in pigs, and for notifying farmers so they can act before problems become worse.  
-
-Specifically, this study aims to: 
-
-12
-
-9
-
-ABSTRACT 
-
-Keywords: TinyML, swine health monitoring, sound classification, thermal imaging, edge computing, smart farming. 
-
- 
-
- 
-
- 
-
- 
-
-TABLE OF CONTENTS 
-
-4
-
-ABSTRACT 
-
-This study developed PigPulse, a multimodal TinyML-based safeguard system for open-air swine farming that detects irregularities in pig vocalization patterns and pen-level fever using thermal imaging. It was designed to monitor pig health in real time using sound sensing an MLX 90640 thermal camera, (i suwat dayon diri kung unsay gi gamit, ras pi ba, esp, etc.) -based processing, and a companion mobile/web application for farmer alerts. The system was tested (asa na deploy and pila ka adlaw) to assess vocalization irregularitiy detection, fever detection accuracy, system latency, and overall reliability. The results showed that PigPulse successfully detected (unsay results nga nakuha pag deployment)  and identified elevated body temperature at the pig pen. (Diri kay mag hisgot siya about sa accuracy and precision sa sound detection). (Diri kay ang fever detection accuracy and thermal results). The system achieved (latency figure) latency for real-time alerts. However, (testing/deployment) revealed limitations such as (limits sa system). Overall, PigPulse proved to be functional prototype for early illness detection in open-air swine farming, though improvements in (accuracy and individual pig tracking noise filtering) is still needed.  
-
-Keywords: TinyML, swine health monitoring, sound classification, thermal imaging, edge computing, smart farming. 
-
- 
-
- 
-
- 
-
- 
-
-TABLE OF CONTENTS 
-
-4
-
-ABSTRACT 
-
-This study developed PigPulse, a multimodal TinyML-based safeguard system for open-air swine farming that detects irregularities in pig vocalization patterns and pen-level fever using thermal imaging. It was designed to monitor pig health in real time using sound sensing an MLX 90640 thermal camera, (i suwat dayon diri kung unsay gi gamit, ras pi ba, esp, etc.) -based processing, and a companion mobile/web application for farmer alerts. The system was tested (asa na deploy and pila ka adlaw) to assess vocalization irregularitiy detection, fever detection accuracy, system latency, and overall reliability. The results showed that PigPulse successfully detected (unsay results nga nakuha pag deployment)  and identified elevated body temperature at the pig pen. (Diri kay mag hisgot siya about sa accuracy and precision sa sound detection). (Diri kay ang fever detection accuracy and thermal results). The system achieved (latency figure) latency for real-time alerts. However, (testing/deployment) revealed limitations such as (limits sa system). Overall, PigPulse proved to be functional prototype for early illness detection in open-air swine farming, though improvements in (accuracy and individual pig tracking noise filtering) is still needed.  
-
-Keywords: TinyML, swine health monitoring, sound classification, thermal imaging, edge computing, smart farming. 
-
- 
-
- 
-
- 
-
- 
-
-TABLE OF CONTENTS 
-
-4
-
-ACKNOWLEDGEMENT 
-
-The researchers would like to express their deepest gratitude to the Almighty Father for His constant guidance, strength, and blessing throughout the conduct of this study. His wisdom gave researchers clarity, courage, and perseverance in overcoming the challenges encountered during the research process. In moments of uncertainty, His presence provided direction and hope, making the completion if this study possible. To him be all the glory, honor, and praise. 
-
-The researchers also sincerely extend heartfelt appreciation to Engr. Chona Dagatan, their research adviser, for her invaluable guidance, unwavering support, and insightful recommendations throughout the development of this study. Her expertise, encouragement, and constructive feedback greatly contributed to the refinement and successful completion of this research. Likewise, the researchers express sincere gratitude to Engr. Henry Danlag for effectively integrating the Embedded Systems subject with the research topic, which enriched the study through the application of both theoretical and knowledge and practical skills. 
-
-The researchers would also like to acknowledge the unwavering support of their families, friends, and relatives, whose encouragement, patience and understanding served as constant source of motivation throughout this undertaking. Their moral support helped the researchers remain committed and determined despite difficulties encountered along the way. 
-
- 
-
- 
-
- 
-
-3
-
-ACKNOWLEDGEMENT 
-
-The researchers would like to express their deepest gratitude to the Almighty Father for His constant guidance, strength, and blessing throughout the conduct of this study. His wisdom gave researchers clarity, courage, and perseverance in overcoming the challenges encountered during the research process. In moments of uncertainty, His presence provided direction and hope, making the completion if this study possible. To him be all the glory, honor, and praise. 
-
-The researchers also sincerely extend heartfelt appreciation to Engr. Chona Dagatan, their research adviser, for her invaluable guidance, unwavering support, and insightful recommendations throughout the development of this study. Her expertise, encouragement, and constructive feedback greatly contributed to the refinement and successful completion of this research. Likewise, the researchers express sincere gratitude to Engr. Henry Danlag for effectively integrating the Embedded Systems subject with the research topic, which enriched the study through the application of both theoretical and knowledge and practical skills. 
-
-The researchers would also like to acknowledge the unwavering support of their families, friends, and relatives, whose encouragement, patience and understanding served as constant source of motivation throughout this undertaking. Their moral support helped the researchers remain committed and determined despite difficulties encountered along the way. 
-
- 
-
- 
-
- 
-
-3
-
-APPROVAL SHEET 
-
-This thesis is entitled “Multimodal TinyML-Based Sound and Fever Detection Safeguard for Open-Air S
-
-... *(showing first 8,000 of 25,011 chars — continues through later chapters)*
-
-### 🔄 Changes:
-  + 1. How effective is PigPulse in providing real-time health monitoring of pigs in an open-air pen in terms of:
-  + 1.1 detection of pig coughing;
-  + 1.2 pen-level fever detection using thermal imaging; and
-  + 1.3 accuracy of readings and system latency?
-  + 2. How well does the machine learning component of PigPulse perform in terms of:
-  - ### Content:
-  - ### 📋 Document Structure:
-  - ### 🔄 Changes:
-  - + 1. How effective is PigPulse in providing real-time health monitoring of pigs in an open-air pen in terms of:
-  - + 1.1 detection of pig coughing;
+📊 **Stats:** 0 words | 0 chars
+
+⚠️ Error: OneDrive: BrowserType.launch_persistent_context: Executable doesn't exist at /home/solrahk/.cache/ms-playwright/chromium_headless_shell-1234/chrome-headless-shell-linux64/chrome-headless-shell
+╔════════════════════════════════════════════════════════════╗
+║ Looks like Playwright was just installed or updated.       ║
+║ Please run the following command to download new browsers: ║
+║                                                            ║
+║     playwright install                                     ║
+║                                                            ║
+║ <3 Playwright Team                                         ║
+╚════════════════════════════════════════════════════════════╝
 
 ---
 
@@ -556,5 +387,5 @@ Firebase Realtime Database is structured for **Account-Based Isolation (Grafting
 1. **Gantt Chart**: 99 words — project timeline active
 2. **Checklist**: 1730 words, 3 concerns noted
 3. **Capstone Status**: 8 incomplete, 0 complete
-4. **OneDrive Manuscript**: 3516 words — ⚠️ ABSTRACT STILL HAS PLACEHOLDERS
+4. **OneDrive Manuscript**: FAILED TO FETCH
 5. **Local Files**: 3/3 fetched successfully
