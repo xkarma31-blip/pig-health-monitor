@@ -158,6 +158,11 @@ ALLOWED_FIELDS: dict[str, set[str]] = {
     "alerts": {
         "id", "deviceId", "type", "severity", "message", "timestamp",
         "pigId", "created", "updated",
+        # Evidence fields pinned to the cause of the alert.
+        "frame", "thermalFrameB64", "thermalFrameFile", "thermalCenterC",
+        "thermalMaxC", "thermalMinC", "thermalVerdict", "coughClipPath",
+        "p", "site", "sourceTs", "resolved", "resolvedAt", "resolvedBy",
+        "notes",
     },
     "pigs": {"id", "pigId", "name", "healthStatus", "tags"},
     "devices": {

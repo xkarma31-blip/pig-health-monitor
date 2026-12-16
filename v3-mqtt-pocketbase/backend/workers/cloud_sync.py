@@ -24,11 +24,14 @@ DIRECTION OF TRAFFIC
     laptop --(marks source synced=true)-->
 
 Idempotency: a record is only marked `synced=true` on the source AFTER the
-cloud insert succeeds. A crash mid-batch therefore re-sends that batch rather
-than losing it, which means at-least-once delivery — the destination may
-briefly hold a duplicate. That is the correct trade for health telemetry; the
-alternative (marking first) silently loses rows, which is the failure mode
-that hid the original audio_events loss for days.
+cloud insert succeeds. Telemetry, alerts, and audio events use a deterministic
+destination ID derived from the source collection and record ID, so a crash
+between insertion and acknowledgement re-delivers the same record safely.
+PocketBase rejects the duplicate ID; the worker verifies the destination row
+exists before treating that response as successful delivery. That preserves
+at-least-once delivery without creating duplicate rows. The alternative
+(marking first) silently loses rows, which is the failure mode that hid the
+original audio_events loss for days.
 
 Usage:
     python3 cloud_sync.py --once          # single pass, then exit
@@ -38,9 +41,11 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import logging
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -162,22 +167,28 @@ class PocketBase:
 
     def _req(self, method: str, path: str, body: dict | None = None,
              query: str = "", auth: bool = True) -> tuple[int, dict | str]:
-        url = f"{self.base}{path}"
-        if query:
-            url = f"{url}?{query}"
-        data = json.dumps(body).encode() if body is not None else None
-        headers = {"Content-Type": "application/json"}
-        if auth and self.token:
-            headers["Authorization"] = f"Bearer {self.token}"
-        req = urllib.request.Request(url, data=data, headers=headers, method=method)
         try:
+            url = f"{self.base}{path}"
+            if query:
+                url = f"{url}?{query}"
+            data = json.dumps(body).encode() if body is not None else None
+            headers = {"Content-Type": "application/json"}
+            if auth and self.token:
+                headers["Authorization"] = f"Bearer {self.token}"
+            req = urllib.request.Request(url, data=data, headers=headers, method=method)
             with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
                 raw = r.read()
                 return r.status, (json.loads(raw) if raw else {})
         except urllib.error.HTTPError as e:
-            return e.code, e.read().decode(errors="replace")[:300]
-        except Exception as e:  # unreachable, timeout, DNS, refused
-            return 0, f"{type(e).__name__}: {e}"[:200]
+            try:
+                # Preserve the complete server response. In particular, PocketBase
+                # validation details are JSON and can exceed an arbitrary prefix.
+                error_body = e.read().decode(errors="replace")
+            except Exception:
+                error_body = ""
+            return e.code, error_body
+        except Exception as e:  # unreachable, timeout, DNS, refused, bad JSON
+            return 0, f"{type(e).__name__}: {e}"
 
     def login(self) -> bool:
         if not (self.email and self.password):
@@ -218,6 +229,11 @@ class PocketBase:
         return items if isinstance(items, list) else None
 
     def mark_synced(self, collection: str, rec_id: str) -> bool:
+        # Source PocketBase record IDs are also used in a URL path. Reject
+        # malformed IDs before issuing a PATCH; never invent a source ack.
+        if not isinstance(rec_id, str) or not re.fullmatch(r"[a-z0-9]{15}", rec_id):
+            log.error("source: refusing invalid %s record id %r", collection, rec_id)
+            return False
         st, _ = self._req("PATCH", f"/api/collections/{collection}/records/{rec_id}",
                           {"synced": True})
         if st == 401:          # token rejected early — drop it, force re-login
@@ -225,17 +241,81 @@ class PocketBase:
         return st == 200
 
     def insert(self, collection: str, data: dict) -> bool:
+        """Insert one record, preserving the original boolean API."""
+        return self.insert_with_reason(collection, data)[0]
+
+    def insert_with_reason(self, collection: str, data: dict) -> tuple[bool, str]:
+        """Insert and classify the result without losing concurrent calls' state.
+
+        The synchronization worker uses WORKERS threads sharing this client.
+        A per-call return value is therefore safer than instance-level failure
+        state. Only persistent destination validation/schema rejection is
+        eligible for schema-drift quarantine.
+        """
+        record_id = data.get("id")
+        if not isinstance(record_id, str) \
+                or not re.fullmatch(r"[a-z0-9]{15}", record_id):
+            log.error("dest: refusing invalid %s record id %r", collection, record_id)
+            return False, "invalid_id"
         st, body = self._req("POST", f"/api/collections/{collection}/records", data)
+        if st in (200, 201):
+            return True, "ok"
         if st == 401:
             self.token = None
-        if st not in (200, 201):
-            log.error("dest: insert into %s failed (HTTP %s) %s",
-                      collection, st, body)
-        return st in (200, 201)
+        if st == 400:
+            try:
+                error = json.loads(body)
+            except (TypeError, ValueError):
+                error = None
+            # PocketBase 0.22.20 nests validation details under data.id:
+            # {"code":400,"data":{"id":{"code":"validation_invalid_id"}}}.
+            # Confirm the row exists before treating that validation as an
+            # idempotent success; the same code can describe other ID errors.
+            details = error.get("data") if isinstance(error, dict) else None
+            id_error = details.get("id") if isinstance(details, dict) else None
+            if (isinstance(id_error, dict)
+                    and id_error.get("code") == "validation_invalid_id"):
+                get_st, get_body = self._req(
+                    "GET", f"/api/collections/{collection}/records/{record_id}")
+                if get_st == 401:
+                    self.token = None
+                if get_st == 200 and isinstance(get_body, dict) \
+                        and get_body.get("id") == record_id:
+                    log.info("dest: %s/%s already exists; duplicate is idempotent",
+                             collection, record_id)
+                    return True, "ok"
+                # A duplicate response without a confirmed existing row is an
+                # uncertain acknowledgement, not evidence of schema drift.
+                log.error("dest: %s/%s duplicate was not confirmed (HTTP %s) %s",
+                          collection, record_id, get_st, get_body)
+                return False, "uncertain"
+            kind = "rejected"
+        elif st in (401, 403):
+            kind = "auth"
+        elif st == 0:
+            kind = "transport"
+        elif st == 429 or st >= 500:
+            kind = "server"
+        else:
+            kind = "rejected"
+        log.error("dest: insert into %s failed (HTTP %s) %s", collection, st, body)
+        return False, kind
 
 
 def strip_server_fields(rec: dict) -> dict:
     return {k: v for k, v in rec.items() if k not in SERVER_FIELDS}
+
+
+def destination_id(collection: str, source_id: str) -> str:
+    """Return a stable PocketBase ID for one source record.
+
+    PocketBase IDs are exactly 15 lowercase alphanumeric characters. Hashing
+    the collection and source ID yields one such ID without depending on the
+    source record's timestamp (which may collide at the destination's
+    one-second precision).
+    """
+    material = f"{collection}\0{source_id}".encode("utf-8")
+    return hashlib.sha256(material).hexdigest()[:15]
 
 
 # In-memory quarantine for records the destination persistently rejects
@@ -244,20 +324,55 @@ def strip_server_fields(rec: dict) -> dict:
 # NEVER marked synced and never deleted — it stays visible on the source and
 # a worker restart re-tries it, which requires an operator to notice the
 # CRITICAL log and fix the schema instead of the data being silently lost.
-QUARANTINE_AFTER = int(os.environ.get("SYNC_QUARANTINE_AFTER", "5"))
+# Clamp to one so a zero setting cannot divide by zero. With cap=1, a record
+# is probed on every pass and is never effectively backed off.
+QUARANTINE_AFTER = max(1, int(os.environ.get("SYNC_QUARANTINE_AFTER", "5")))
+# Failure attempts, including skipped backoff passes so a failed boundary
+# probe re-arms at the next cap multiple instead of freezing forever.
 _quarantine: dict[tuple[str, str], int] = {}
+
+
+def _is_safe_source_id(value) -> bool:
+    """Validate a source ID before it is used in a URL or ack path."""
+    if not isinstance(value, str) or not value or value != value.strip():
+        return False
+    if value in {".", ".."} or "/" in value or "\\" in value or "\x00" in value:
+        return False
+    return not any(ord(char) < 32 or ord(char) == 127 for char in value)
 
 
 def _process_record(src: PocketBase, dst: PocketBase, coll: str, rec: dict,
                     dry_run: bool) -> str:
-    """Deliver one source record. Returns one of:
-    sent | failed | quarantined | suppressed | abort
-    """
-    key = (coll, str(rec.get("id")))
+    """Deliver one source record. A bad record never aborts a whole pass."""
+    try:
+        return _process_record_inner(src, dst, coll, rec, dry_run)
+    except Exception as e:  # per-record isolation; no ack is ever invented
+        log.error("record %s/%s failed safely: %s",
+                  coll, rec.get("id") if isinstance(rec, dict) else None, e,
+                  exc_info=True)
+        return "failed"
+
+
+def _process_record_inner(src: PocketBase, dst: PocketBase, coll: str, rec: dict,
+                          dry_run: bool) -> str:
+    """Returns sent | failed | quarantined | suppressed | abort."""
+    rec_id = rec.get("id")
+    if not _is_safe_source_id(rec_id):
+        log.error("source: refusing malformed %s record id %r", coll, rec_id)
+        return "failed"
+    # Real source PocketBase record IDs are exactly 15 lowercase alphanumerics.
+    # Tests can use safe synthetic IDs on lightweight source fakes.
+    if isinstance(src, PocketBase) and not re.fullmatch(r"[a-z0-9]{15}", rec_id):
+        log.error("source: refusing invalid PocketBase %s record id %r", coll, rec_id)
+        return "failed"
+    key = (coll, rec_id)
     attempts = _quarantine.get(key, 0)
-    # Back off after persistent rejection, but probe again once per
-    # cap window so a fixed destination recovers without a restart.
-    if attempts >= QUARANTINE_AFTER and attempts % QUARANTINE_AFTER != 0:
+    cap = max(1, QUARANTINE_AFTER)
+    # Preserve the original boundary probe at attempts=cap. Skip passes must
+    # advance the attempt count, otherwise a failed boundary probe freezes
+    # at cap+1 and can never reach the next cap multiple without a restart.
+    if attempts >= cap and attempts % cap != 0:
+        _quarantine[key] = attempts + 1
         return "quarantined"
     # Thermal alert rows are scene-camera claims with impossible
     # values (T2 decision 2026-11-02): suppress instead of deliver.
@@ -267,10 +382,10 @@ def _process_record(src: PocketBase, dst: PocketBase, coll: str, rec: dict,
     # ingest; this path drains the historical backlog.)
     if coll == "alerts" and is_thermal_alert(rec):
         if dry_run:
-            log.info("[dry-run] would suppress thermal alert %s", rec.get("id"))
+            log.info("[dry-run] would suppress thermal alert %s", rec_id)
             return "suppressed"
-        if src.mark_synced(coll, rec["id"]):
-            log.info("suppressed thermal alert %s (marked handled)", rec.get("id"))
+        if src.mark_synced(coll, rec_id):
+            log.info("suppressed thermal alert %s (marked handled)", rec_id)
             return "suppressed"
         return "failed"
     payload = strip_server_fields(rec)
@@ -278,32 +393,43 @@ def _process_record(src: PocketBase, dst: PocketBase, coll: str, rec: dict,
         payload, dropped = apply_telemetry_guard(payload)
         if dropped:
             log.info("telemetry/%s: dropped semantic fields %s",
-                     rec.get("id"), ", ".join(sorted(dropped)))
+                     rec_id, ", ".join(sorted(dropped)))
     if "timestamp" in payload:
         payload["timestamp"] = to_dest_timestamp(payload["timestamp"])
+    if coll in SYNCED_COLLECTIONS:
+        payload["id"] = destination_id(coll, rec_id)
     payload["synced"] = True
     if dry_run:
         log.info("[dry-run] would send %s/%s: %s",
-                 coll, rec["id"], json.dumps(payload)[:160])
+                 coll, rec_id, json.dumps(payload)[:160])
         return "sent"
     if not dst.ensure():
         log.error("destination unreachable — aborting this pass")
         return "abort"
-    if dst.insert(coll, payload):
+    insert_with_reason = getattr(dst, "insert_with_reason", None)
+    if callable(insert_with_reason):
+        inserted, kind = insert_with_reason(coll, payload)
+    else:
+        inserted = dst.insert(coll, payload)
+        kind = "rejected"
+    if inserted:
         # Only now mark the source. Marking first would lose rows on
         # any failure between the two calls.
         _quarantine.pop(key, None)
-        if src.mark_synced(coll, rec["id"]):
+        if src.mark_synced(coll, rec_id):
             return "sent"
         return "failed"
-    _quarantine[key] = _quarantine.get(key, 0) + 1
-    if _quarantine[key] >= QUARANTINE_AFTER and _quarantine[key] % QUARANTINE_AFTER == 0:
-        log.critical(
-            "QUARANTINED %s/%s after %d failed deliveries — "
-            "destination persistently rejects it (schema drift?). "
-            "Fix the destination schema; the source record is "
-            "kept unsynced and never deleted. Payload: %s",
-            coll, rec.get("id"), QUARANTINE_AFTER, json.dumps(payload)[:300])
+    # Only persistent destination validation/schema rejection is evidence of
+    # schema drift. Transport, auth, server, invalid-id, and uncertain ack are not.
+    if kind == "rejected":
+        _quarantine[key] = attempts + 1
+        if _quarantine[key] >= cap and _quarantine[key] % cap == 0:
+            log.critical(
+                "QUARANTINED %s/%s after %d failed deliveries — "
+                "destination persistently rejects it (schema drift?). "
+                "Fix the destination schema; the source record is "
+                "kept unsynced and never deleted. Payload: %s",
+                coll, rec_id, cap, json.dumps(payload)[:300])
     return "failed"
 
 
@@ -333,6 +459,7 @@ def sync_once(src: PocketBase, dst: PocketBase, dry_run: bool = False) -> dict:
         else:
             results = [_process_record(src, dst, coll, r, dry_run) for r in records]
         n = 0
+        aborted = False
         for res in results:
             if res == "sent":
                 n += 1
@@ -344,9 +471,11 @@ def sync_once(src: PocketBase, dst: PocketBase, dry_run: bool = False) -> dict:
                 stats["suppressed"] += 1
             elif res == "abort":
                 stats["failed"] += 1
-                return stats
+                aborted = True
         stats["per_collection"][coll] = n
         stats["sent"] += n
+        if aborted:
+            return stats
         if n:
             log.info("%s: synced %d record(s)", coll, n)
     return stats

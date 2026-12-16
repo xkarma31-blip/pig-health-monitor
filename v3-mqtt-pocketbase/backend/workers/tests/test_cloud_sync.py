@@ -1,7 +1,13 @@
 """Regression coverage for acknowledgement, failure accounting, and quarantine (stdlib only)."""
 import importlib.util
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import io
+import json
 from pathlib import Path
+import re
+import threading
 import unittest
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location(
     "cloud_sync", Path(__file__).resolve().parents[1] / "cloud_sync.py")
@@ -65,6 +71,27 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(sync.sync_once(source, Endpoint(available=False))["failed"], 1)
         self.assertEqual(source.acked, [])
 
+    def test_abort_keeps_already_sent_results_in_stats(self):
+        source = Endpoint([
+            {"id": "first", "timestamp": 1000},
+            {"id": "second", "timestamp": 2000},
+        ])
+        dest = Endpoint()
+        checks = []
+
+        def ensure():
+            checks.append(True)
+            return len(checks) == 1
+
+        dest.ensure = ensure
+        with patch.object(sync, "WORKERS", 1):
+            result = sync.sync_once(source, dest)
+
+        self.assertEqual(result["sent"], 1)
+        self.assertEqual(result["failed"], 1)
+        self.assertEqual(result["per_collection"], {"telemetry": 1})
+        self.assertEqual(source.acked, ["first"])
+
     def test_dry_run_never_inserts_or_acknowledges_old_data(self):
         source = Endpoint([{"id": "old", "timestamp": 1000}])
         dest = Endpoint()
@@ -115,6 +142,436 @@ class SyncTests(unittest.TestCase):
             sync.sync_once(source, dest)
         self.assertIn("healthy", source.acked)
         self.assertNotIn("poison", source.acked)
+
+    def test_failed_boundary_probe_rearms_quarantine(self):
+        source = Endpoint([{"id": "poison", "timestamp": 2000}])
+        dest = Endpoint(insert_ok=False)
+
+        # Fail QUARANTINE_AFTER - 1 times, then fail the boundary probe too.
+        for _ in range(sync.QUARANTINE_AFTER + 1):
+            sync.sync_once(source, dest)
+        inserted_after_failed_probe = len(dest.inserted)
+        self.assertNotIn("poison", source.acked)
+
+        # Skipped passes must advance the re-arm window. No source row is
+        # acknowledged while the destination still rejects it.
+        for _ in range(sync.QUARANTINE_AFTER):
+            sync.sync_once(source, dest)
+
+        self.assertGreater(len(dest.inserted), inserted_after_failed_probe)
+        self.assertNotIn("poison", source.acked)
+
+    def test_one_raising_record_does_not_abort_other_records(self):
+        source = Endpoint([
+            {"id": "bad", "timestamp": 1000},
+            {"id": "good", "timestamp": 2000},
+        ])
+        dest = Endpoint()
+        insert_calls = []
+
+        def insert(collection, payload):
+            insert_calls.append(payload)
+            if len(insert_calls) == 1:
+                raise RuntimeError("malformed source record")
+            return True
+
+        dest.insert = insert
+        with patch.object(sync, "WORKERS", 1):
+            result = sync.sync_once(source, dest)
+
+        self.assertEqual(result["sent"], 1)
+        self.assertEqual(result["failed"], 1)
+        self.assertEqual(source.acked, ["good"])
+
+    def test_delivery_uses_a_stable_valid_destination_id(self):
+        source = Endpoint([{"id": "source-row-123", "timestamp": ERA2_FIRST_RAW}])
+        dest = Endpoint()
+
+        sync.sync_once(source, dest)
+
+        payload = dest.inserted[0]
+        self.assertEqual(payload["id"], sync.destination_id("telemetry", "source-row-123"))
+        self.assertRegex(payload["id"], r"^[a-z0-9]{15}$")
+        self.assertNotEqual(payload["id"], "source-row-123")
+
+    def test_destination_id_is_scoped_to_collection(self):
+        self.assertNotEqual(
+            sync.destination_id("telemetry", "same-source-id"),
+            sync.destination_id("alerts", "same-source-id"),
+        )
+
+
+class FailureClassificationTests(unittest.TestCase):
+    """Transient transport/auth/server/ack ambiguity is not schema drift."""
+
+    def setUp(self):
+        sync._quarantine.clear()
+
+    def _run(self, responses, source_id="x"):
+        source = Endpoint([{"id": source_id, "timestamp": 1000}])
+        dest = sync.PocketBase("http://destination", "", "", "dest")
+        dest.token = "test-token"
+        dest.expiry = float("inf")
+        remaining = list(responses)
+
+        def request(method, path, body=None, query="", auth=True):
+            return remaining.pop(0)
+
+        dest._req = request
+        with patch.object(sync, "WORKERS", 1):
+            result = sync.sync_once(source, dest)
+        return result
+
+    def test_transport_failure_does_not_advance_quarantine(self):
+        result = self._run([(0, "TimeoutError: timed out")])
+        self.assertEqual(result["failed"], 1)
+        self.assertEqual(sync._quarantine, {})
+
+    def test_authentication_failure_does_not_advance_quarantine(self):
+        result = self._run([(401, "Unauthorized")])
+        self.assertEqual(result["failed"], 1)
+        self.assertEqual(sync._quarantine, {})
+
+    def test_server_failure_does_not_advance_quarantine(self):
+        result = self._run([(500, "server error")])
+        self.assertEqual(result["failed"], 1)
+        self.assertEqual(sync._quarantine, {})
+
+    def test_uncertain_duplicate_acknowledgement_does_not_advance_quarantine(self):
+        result = self._run([
+            (400, PocketBaseInsertTests.DUPLICATE_BODY),
+            (404, '{"code":404,"message":"not found"}'),
+        ])
+        self.assertEqual(result["failed"], 1)
+        self.assertEqual(sync._quarantine, {})
+
+    def test_destination_validation_failure_still_advances_quarantine(self):
+        result = self._run([
+            (400, '{"code":400,"message":"Validation failed.",'
+                   '"data":{"timestamp":{"code":"validation_invalid_value"}}}'),
+        ])
+        self.assertEqual(result["failed"], 1)
+        self.assertEqual(sync._quarantine, {("telemetry", "x"): 1})
+
+
+class PocketBaseInsertTests(unittest.TestCase):
+    """Only a GET-confirmed PocketBase duplicate-ID validation is success."""
+
+    # Measured against the deployed PocketBase 0.22.20 on 2026-11-30 by
+    # POSTing an already-existing telemetry ID. The validation detail is
+    # nested under data.id, not at the top level.
+    DUPLICATE_BODY = (
+        '{"code":400,"message":"Something went wrong while processing your request.",'
+        '"data":{"id":{"code":"validation_invalid_id",'
+        '"message":"The model id is invalid or already exists."}}}'
+    )
+    RECORD_ID = "abcdefghijklmno"
+
+    @staticmethod
+    def sequence_client(*responses):
+        pb = sync.PocketBase("http://destination", "", "", "dest")
+        calls = []
+        remaining = list(responses)
+
+        def request(method, path, body=None, query="", auth=True):
+            calls.append((method, path, body))
+            return remaining.pop(0)
+
+        pb._req = request
+        pb.calls = calls
+        return pb
+
+    @staticmethod
+    def client(status, body):
+        pb = sync.PocketBase("http://destination", "", "", "dest")
+        pb._req = lambda *args, **kwargs: (status, body)
+        return pb
+
+    def test_duplicate_id_validation_requires_get_confirmation(self):
+        pb = self.sequence_client(
+            (400, self.DUPLICATE_BODY),
+            (200, {"id": self.RECORD_ID}),
+        )
+        self.assertTrue(pb.insert("telemetry", {"id": self.RECORD_ID}))
+        self.assertEqual(
+            [(method, path) for method, path, _ in pb.calls],
+            [
+                ("POST", "/api/collections/telemetry/records"),
+                ("GET", f"/api/collections/telemetry/records/{self.RECORD_ID}"),
+            ],
+        )
+
+    def test_duplicate_id_code_without_existing_destination_row_fails(self):
+        pb = self.sequence_client(
+            (400, self.DUPLICATE_BODY),
+            (404, '{"code":404,"message":"The requested resource was not found."}'),
+        )
+        self.assertFalse(pb.insert("telemetry", {"id": self.RECORD_ID}))
+
+    def test_non_json_400_body_is_not_idempotent_success(self):
+        pb = self.client(400, "Bad Request")
+        self.assertFalse(pb.insert("telemetry", {"id": self.RECORD_ID}))
+
+    def test_other_validation_failure_is_not_idempotent_success(self):
+        pb = self.client(
+            400,
+            '{"code":400,"message":"Validation failed.",'
+            '"data":{"id":{"code":"validation_invalid_value"}}}',
+        )
+        self.assertFalse(pb.insert("telemetry", {"id": self.RECORD_ID}))
+
+    def test_different_field_400_is_not_idempotent_success(self):
+        pb = self.client(
+            400,
+            '{"code":400,"message":"Validation failed.",'
+            '"data":{"timestamp":{"code":"validation_invalid_value"}}}',
+        )
+        self.assertFalse(pb.insert("telemetry", {"id": self.RECORD_ID}))
+
+    def test_legacy_top_level_duplicate_envelope_is_not_success(self):
+        for body in (
+            '{"code":"validation_invalid_id","message":"already exists"}',
+            '{"code":400,"data":{"id":"validation_invalid_id"}}',
+        ):
+            with self.subTest(body=body):
+                pb = self.client(400, body)
+                self.assertFalse(pb.insert("telemetry", {"id": self.RECORD_ID}))
+
+    def test_unrelated_400_is_not_idempotent_success(self):
+        pb = self.client(400, '{"code":400,"message":"Bad request."}')
+        self.assertFalse(pb.insert("telemetry", {"id": self.RECORD_ID}))
+
+    def test_invalid_runtime_destination_id_is_rejected_without_request(self):
+        pb = self.sequence_client((201, {"id": "invalid"}))
+        self.assertFalse(pb.insert("telemetry", {"id": "INVALID-ID"}))
+        self.assertEqual(pb.calls, [])
+
+    def test_real_req_parses_duplicate_error_and_confirmed_record(self):
+        responses = [
+            (400, self.DUPLICATE_BODY),
+            (200, {"id": self.RECORD_ID, "synced": True}),
+        ]
+        calls = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def _handle(self):
+                length = int(self.headers.get("Content-Length", "0"))
+                raw = self.rfile.read(length) if length else b""
+                calls.append((self.command, self.path,
+                              json.loads(raw) if raw else None))
+                status, payload = responses.pop(0)
+                body = payload.encode() if isinstance(payload, str) else json.dumps(payload).encode()
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            do_POST = _handle
+            do_GET = _handle
+
+            def log_message(self, _format, *_args):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            pb = sync.PocketBase(f"http://127.0.0.1:{server.server_port}",
+                                 "", "", "dest")
+            pb.token = "test-token"
+            pb.expiry = float("inf")
+            self.assertTrue(pb.insert("telemetry", {"id": self.RECORD_ID}))
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+
+        self.assertEqual([method for method, _, _ in calls], ["POST", "GET"])
+        self.assertEqual(calls[0][2]["id"], self.RECORD_ID)
+
+
+class DuplicateDeliveryTests(unittest.TestCase):
+    """A GET-confirmed duplicate is successful delivery and is acknowledged."""
+
+    def setUp(self):
+        sync._quarantine.clear()
+
+    def test_duplicate_id_is_acknowledged_after_post_get_confirmation(self):
+        source = Endpoint([{"id": "source-row-123", "timestamp": ERA2_FIRST_RAW}])
+        dest = sync.PocketBase("http://destination", "", "", "dest")
+        dest.token = "test-token"
+        dest.expiry = float("inf")
+        events = []
+
+        def request(method, path, body=None, query="", auth=True):
+            events.append(method)
+            if method == "POST":
+                self.assertEqual(body["id"], sync.destination_id(
+                    "telemetry", "source-row-123"))
+                self.assertNotEqual(body["id"], "source-row-123")
+                self.assertTrue(body["synced"])
+                return 400, PocketBaseInsertTests.DUPLICATE_BODY
+            if method == "GET":
+                return 200, {"id": body["id"] if body else
+                             sync.destination_id("telemetry", "source-row-123")}
+            return 200, {}
+
+        original_mark = source.mark_synced
+
+        def mark_synced(collection, record_id):
+            events.append("PATCH_SOURCE")
+            return original_mark(collection, record_id)
+
+        source.mark_synced = mark_synced
+        dest._req = request
+        result = sync.sync_once(source, dest)
+
+        self.assertEqual(result["sent"], 1)
+        self.assertEqual(result["failed"], 0)
+        self.assertEqual(source.acked, ["source-row-123"])
+        self.assertEqual(result["quarantined"], 0)
+        self.assertEqual(events, ["POST", "GET", "PATCH_SOURCE"])
+
+    def test_missing_confirmed_destination_row_is_not_acknowledged(self):
+        source = Endpoint([{"id": "source-row-123", "timestamp": ERA2_FIRST_RAW}])
+        dest = sync.PocketBase("http://destination", "", "", "dest")
+        dest.token = "test-token"
+        dest.expiry = float("inf")
+
+        def request(method, path, body=None, query="", auth=True):
+            if method == "POST":
+                return 400, PocketBaseInsertTests.DUPLICATE_BODY
+            return 404, {"code": 404, "message": "not found"}
+
+        dest._req = request
+        result = sync.sync_once(source, dest)
+
+        self.assertEqual(result["sent"], 0)
+        self.assertEqual(result["failed"], 1)
+        self.assertEqual(source.acked, [])
+
+    def test_401_during_insert_is_not_acknowledged(self):
+        source = Endpoint([{"id": "source-row-123", "timestamp": ERA2_FIRST_RAW}])
+        dest = sync.PocketBase("http://destination", "", "", "dest")
+        dest.token = "test-token"
+        dest.expiry = float("inf")
+        dest._req = lambda *args, **kwargs: (401, "Unauthorized")
+
+        result = sync.sync_once(source, dest)
+
+        self.assertEqual(result["sent"], 0)
+        self.assertEqual(result["failed"], 1)
+        self.assertEqual(source.acked, [])
+        self.assertIsNone(dest.token)
+
+    def test_invalid_generated_id_cannot_be_acknowledged(self):
+        source = Endpoint([{"id": "source-row-123", "timestamp": ERA2_FIRST_RAW}])
+        dest = sync.PocketBase("http://destination", "", "", "dest")
+        dest.token = "test-token"
+        dest.expiry = float("inf")
+        calls = []
+
+        def request(method, path, body=None, query="", auth=True):
+            calls.append((method, path, body))
+            return 201, {"id": body["id"]}
+
+        dest._req = request
+        with patch.object(sync, "destination_id", return_value="INVALID-ID"):
+            result = sync.sync_once(source, dest)
+
+        self.assertEqual(result["sent"], 0)
+        self.assertEqual(result["failed"], 1)
+        self.assertEqual(source.acked, [])
+        self.assertEqual(calls, [])
+
+    def test_audio_events_receive_corrected_stable_destination_payload(self):
+        source = Endpoint()
+        source.unsynced = lambda collection: (
+            [{"id": "audio-row-456", "timestamp": ERA2_FIRST_RAW,
+              "deviceId": "s3-mic-01", "synced": False,
+              "created": "2026-01-01 00:00:00Z",
+              "updated": "2026-01-01 00:00:00Z",
+              "collectionId": "source_collection",
+              "collectionName": "audio_events"}]
+            if collection == "audio_events" else []
+        )
+        dest = Endpoint()
+
+        result = sync.sync_once(source, dest)
+
+        self.assertEqual(result["sent"], 1)
+        self.assertEqual(source.acked, ["audio-row-456"])
+        payload = dest.inserted[0]
+        self.assertEqual(
+            payload["id"], sync.destination_id("audio_events", "audio-row-456"))
+        self.assertRegex(payload["id"], r"^[a-z0-9]{15}$")
+        self.assertEqual(payload["timestamp"], 1_793_658_731)
+        self.assertEqual(payload["deviceId"], "s3-mic-01")
+        self.assertTrue(payload["synced"])
+        for field in ("created", "updated", "collectionId", "collectionName"):
+            self.assertNotIn(field, payload)
+
+    def test_valid_source_id_is_not_reused_as_destination_id(self):
+        source_id = "abcdefghijklmno"
+        self.assertNotEqual(
+            sync.destination_id("telemetry", source_id), source_id)
+
+    def test_overlong_source_id_still_generates_a_valid_destination_id(self):
+        source_id = "source-" + ("x" * 100)
+        destination = sync.destination_id("telemetry", source_id)
+        self.assertRegex(destination, r"^[a-z0-9]{15}$")
+        self.assertNotEqual(destination, source_id)
+
+    def test_mark_synced_rejects_malformed_id_without_a_patch_request(self):
+        pb = sync.PocketBase("http://source", "", "", "source")
+        calls = []
+        pb._req = lambda *args, **kwargs: calls.append(args) or (200, {})
+        valid_id = "abcdefghijklmno"
+
+        self.assertTrue(pb.mark_synced("telemetry", valid_id))
+        self.assertEqual(len(calls), 1)
+        for malformed in (None, "", "BAD", "../record", "source-row-123", 123, "x" * 16):
+            with self.subTest(malformed=malformed):
+                self.assertFalse(pb.mark_synced("telemetry", malformed))
+        self.assertEqual(len(calls), 1)
+
+    def test_real_req_does_not_truncate_http_error_body(self):
+        pb = sync.PocketBase("http://destination", "", "", "dest")
+        body = "x" * 1000
+        error = sync.urllib.error.HTTPError(
+            "http://destination", 400, "Bad Request", {}, io.BytesIO(body.encode()))
+        with patch.object(sync.urllib.request, "urlopen", side_effect=error):
+            status, returned = pb._req("POST", "/api/collections/telemetry/records")
+        self.assertEqual(status, 400)
+        self.assertEqual(returned, body)
+
+    def test_malformed_source_id_is_rejected_without_insert_or_ack(self):
+        for malformed in ("", None, 123, "bad/slash"):
+            with self.subTest(malformed=malformed):
+                source = Endpoint([{"id": malformed, "timestamp": 1000}])
+                dest = Endpoint()
+                with patch.object(sync, "WORKERS", 1):
+                    result = sync.sync_once(source, dest)
+                self.assertEqual(result["failed"], 1)
+                self.assertEqual(dest.inserted, [])
+                self.assertEqual(source.acked, [])
+
+    def test_pocketbase_source_id_must_be_pocketbase_shaped_before_insert(self):
+        source = sync.PocketBase("http://source", "", "", "source")
+        source.ensure = lambda: True
+        source.unsynced = lambda collection: (
+            [{"id": "source-row-123", "timestamp": 1000}]
+            if collection == "telemetry" else [])
+        source._req = lambda *args, **kwargs: (_ for _ in ()).throw(
+            AssertionError("source request must not occur for malformed id"))
+        dest = Endpoint()
+
+        with patch.object(sync, "WORKERS", 1):
+            result = sync.sync_once(source, dest)
+
+        self.assertEqual(result["failed"], 1)
+        self.assertEqual(dest.inserted, [])
 
 
 # ── T2: in-flight correction ─────────────────────────────────────────────────
@@ -250,6 +707,7 @@ class SyncGuardTests(unittest.TestCase):
         dest = Endpoint()
         result = sync.sync_once(source, dest)
         self.assertEqual(len(dest.inserted), 1)
+        self.assertRegex(dest.inserted[0]["id"], r"^[a-z0-9]{15}$")
         self.assertEqual(result["suppressed"], 0)
         self.assertEqual(source.acked, ["mic1"])
 

@@ -1,0 +1,16 @@
+[Unit]
+Description=PigPulse AP ghost-station watchdog (brcmfmac stale station recovery)
+After=hostapd.service
+Wants=hostapd.service
+
+[Service]
+Type=oneshot
+# Measured 2026-11-12 on the Pi: the ESP32-S3 barn mic sits at
+# rx_rate_info 195-260 while healthy, with brief dips to 55 during normal
+# operation. The previous floor of 100 sat INSIDE that band, so a
+# healthy-but-quietly-streaming mic was mistaken for a dead radio and
+# hostapd was restarted every ~90 s (13 restarts on 2026-11-12, 0 on every
+# earlier day). 40 keeps genuine breakage detectable -- a wedged station
+# reads 6 -- without firing on the mic's normal range.
+Environment=PIGPULSE_AP_MIN_RATE=40
+ExecStart=/usr/local/bin/pigpulse-ap-watchdog.sh
