@@ -411,6 +411,9 @@ def on_message(client, userdata, msg):
             return
 
         payload.setdefault("deviceId", device_id)
+        # Site label travels with every record so home testing can later be
+        # separated from pen deployment without guessing from timestamps.
+        payload.setdefault("site", os.getenv("PIGPULSE_SITE", "unlabeled"))
         # A device stamp (or the Pi wall clock) is an opinion, not a fact:
         # the Pi has no RTC and its clock has stepped by days. The anchor's
         # monotonic-carried timeline is the only stamp we trust, so it

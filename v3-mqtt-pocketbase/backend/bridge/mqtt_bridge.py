@@ -31,6 +31,13 @@ import urllib3
 # Tolerates the ESP32's trailing-comma telemetry payload (see the module
 # docstring for the measured impact).
 from json_lenient import loads_lenient
+
+# Fail-closed ingress hygiene. Stripped payloads are discarded before they
+# reach PocketBase, so a never-reporting sensor cannot surface as a "0 normal"
+# reading and epoch-milliseconds cannot overflow the wire contract.
+from hygiene_guard import apply_payload_hygiene_guard
+from message_dedup import MessageDedup
+from qos_strategy import DEFAULT_POLICY, RESTRICTED_QOS, get_qos, validate_policy_for_telemetry
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 # ── Configuration ────────────────────────────────────────────────
@@ -44,6 +51,38 @@ PB_PASSWORD = os.getenv("PB_PASSWORD", "")
 
 TELEMETRY_TTL = 300  # 5 minutes
 HEALTHBEAT_INTERVAL = 60  # seconds
+
+# ── Application-level ingress gates (fail-closed) ─────────────────
+# One shared dedup cache across the bridge event loop. message_id is
+# populated by the edge firmware as "{message_type}:{device_id}:{sequence}"
+# (stable per measurement). 60 s hold window covers MQTT reconnect +
+# retransmission; LRU-bounded to 64 KiB.
+INGEST_FROM = MessageDedup(max_entries=65_536, hold_period=60.0)
+
+
+def _apply_dedup(msg_type: str, payload: dict):
+    """Fail-closed application-level dedup for the bridge ingress.
+
+    Returns (payload, dropped). If the payload carries a stable message_id
+    (edge firmware "{type}:{device_id}:{sequence}"), retried deliveries of
+    the same measurement are dropped so QoS 1 retransmission and reconnect
+    can never double-write a reading to PocketBase. Handled types: telemetry,
+    alerts. Status/responses bypass this gate (per-delivery, not
+    duplicate-prone measurements).
+    """
+    dropped = {}
+    if msg_type not in ("telemetry", "alerts"):
+        return payload, dropped
+    if not isinstance(payload, dict):
+        return payload, dropped
+    message_id = payload.get("message_id")
+    if not isinstance(message_id, str) or not message_id:
+        return payload, dropped
+    if INGEST_FROM.is_duplicate(message_id):
+        return None, {"message_id": "duplicate", "message_type": msg_type}
+    INGEST_FROM.register(message_id)
+    return payload, dropped
+
 
 logging.basicConfig(
     level=logging.INFO,
@@ -166,8 +205,24 @@ def on_message(client, userdata, msg):
         log.info(f"📨 Received {msg_type} from {device_id}")
 
         if msg_type == "telemetry":
+            payload, _dropped = apply_payload_hygiene_guard(payload)
+            if payload is None:
+                log.warning(f"🧹 Dropped telemetry from {device_id}: hygiene violation")
+                return
+            payload, dedup_dropped = _apply_dedup("telemetry", payload)
+            if payload is None:
+                log.warning(f"🧹 Dropped duplicate telemetry from {device_id}: {dedup_dropped}")
+                return
             handle_telemetry(device_id, payload)
         elif msg_type == "alerts":
+            payload, _dropped = apply_payload_hygiene_guard(payload)
+            if payload is None:
+                log.warning(f"🧹 Dropped alert from {device_id}: hygiene violation")
+                return
+            payload, dedup_dropped = _apply_dedup("alerts", payload)
+            if payload is None:
+                log.warning(f"🧹 Dropped duplicate alert from {device_id}: {dedup_dropped}")
+                return
             handle_alert(device_id, payload)
         elif msg_type == "status":
             handle_status(device_id, payload)
