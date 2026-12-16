@@ -100,3 +100,15 @@ v3-mqtt-pocketbase/enclosure/**/*.zip
 # firmware/esp32s3-mic-ambient/docs/known-good-*/ (CANON R8). Keeping both
 # would mean two copies that can drift.
 v3-mqtt-pocketbase/firmware/esp32s3-mic-ambient/arduino/esp32s3_telemetry-flashed-*/
+
+# --- generated / local-only artifacts (2026-12-16) -------------------------
+# 122 MB of rendered diagrams at the repo root; the sources are tracked under
+# v3-mqtt-pocketbase/docs/diagrams and regenerated on demand.
+/docs/diagrams/
+# PocketBase derives these from the collection schema on every start.
+v3-mqtt-pocketbase/deploy/pocketbase/bin/types.d.ts
+# Build/deploy bundles and pre-change copies. The .bak-* names are the
+# KNOWN_GOOD discipline; they are kept on disk, not in history.
+v3-mqtt-pocketbase/frontend/mobile_app/deploy.tar.gz
+v3-mqtt-pocketbase/backend/cough/head.json.bak-*
+v3-mqtt-pocketbase/firmware/**/*.bak-*
