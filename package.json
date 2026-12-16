@@ -5,7 +5,7 @@
     "lint": "cd v3-mqtt-pocketbase/frontend/mobile_app && npx eslint . --ext .ts,.tsx",
     "test": "cd v3-mqtt-pocketbase/frontend/mobile_app && npm run test:bridge && npm run test:unit",
     "prepare": "husky",
-    "ci:backend": "bash -n v3-mqtt-pocketbase/backend/scripts/*.sh v3-mqtt-pocketbase/backend/thermal-pi/scripts/*.sh && find v3-mqtt-pocketbase/backend -name '*.py' -not -path '*/__pycache__/*' -exec python3 -m py_compile {} + && echo 'backend OK'",
+    "ci:backend": "bash -n v3-mqtt-pocketbase/backend/scripts/*.sh v3-mqtt-pocketbase/backend/thermal-pi/scripts/*.sh && find v3-mqtt-pocketbase/backend -name '*.py' -not -path '*/__pycache__/*' -exec python3 -m py_compile {} + && echo 'backend OK' && python3 v3-mqtt-pocketbase/backend/scripts/contract_check.py --ci",
     "test:backend": "python3 -m unittest discover -s v3-mqtt-pocketbase/backend/thermal-pi/tests -p 'test_*.py'",
     "test:cough": "python3 -m unittest discover -s v3-mqtt-pocketbase/backend/thermal-pi/tests -p 'test_cough_manual_session.py' -v",
     "test:cough:http": "python3 -m unittest discover -s v3-mqtt-pocketbase/backend/thermal-pi/tests -p 'test_cough_manual_http.py' -v",
