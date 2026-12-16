@@ -470,6 +470,10 @@ def scorer_loop() -> None:
                     "message": msg,
                     "ts": int(ts * 1000),
                     "p": round(p, 6),
+                    # Pin the alert to the WAV clip and the true source time.
+                    # Both survive PocketBase only after the evidence migration.
+                    "coughClipPath": rec.get("clip", ""),
+                    "sourceTs": int(ts * 1000),
                 }
                 # Attach the CCTV frame at the moment of the alert, same as the
                 # thermal publisher does. Best-effort: a missing camera never

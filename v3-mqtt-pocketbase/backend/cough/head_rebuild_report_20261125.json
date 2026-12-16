@@ -1,0 +1,286 @@
+{
+  "unweighted_C1": {
+    "model": "logreg C=1.0 class_weight=None",
+    "aswine": {
+      "thr_f1": 0.2061,
+      "at_f1": {
+        "tp": 102,
+        "fp": 145,
+        "fn": 101,
+        "tn": 1920,
+        "precision": 0.413,
+        "recall": 0.5025,
+        "fpr": 0.0702
+      },
+      "thr_fpr0.02": 0.456,
+      "at_fpr0.02": {
+        "tp": 54,
+        "fp": 41,
+        "fn": 149,
+        "tn": 2024,
+        "precision": 0.5684,
+        "recall": 0.266,
+        "fpr": 0.0199
+      },
+      "thr_fpr0.01": 0.5725,
+      "at_fpr0.01": {
+        "tp": 37,
+        "fp": 20,
+        "fn": 166,
+        "tn": 2045,
+        "precision": 0.6491,
+        "recall": 0.1823,
+        "fpr": 0.0097
+      },
+      "pr_auc": 0.4037,
+      "roc_auc": 0.8079
+    },
+    "mapda": {
+      "thr_f1": 0.0,
+      "at_f1": {
+        "tp": 160,
+        "fp": 283,
+        "fn": 106,
+        "tn": 2591,
+        "precision": 0.3612,
+        "recall": 0.6015,
+        "fpr": 0.0985
+      },
+      "thr_fpr0.02": 0.0002,
+      "at_fpr0.02": {
+        "tp": 50,
+        "fp": 57,
+        "fn": 216,
+        "tn": 2817,
+        "precision": 0.4673,
+        "recall": 0.188,
+        "fpr": 0.0198
+      },
+      "thr_fpr0.01": 0.0002,
+      "at_fpr0.01": {
+        "tp": 36,
+        "fp": 28,
+        "fn": 230,
+        "tn": 2846,
+        "precision": 0.5625,
+        "recall": 0.1353,
+        "fpr": 0.0097
+      },
+      "pr_auc": 0.3811,
+      "roc_auc": 0.8504
+    }
+  },
+  "balanced_C1": {
+    "model": "logreg C=1.0 class_weight=balanced",
+    "aswine": {
+      "thr_f1": 0.7405,
+      "at_f1": {
+        "tp": 97,
+        "fp": 161,
+        "fn": 106,
+        "tn": 1904,
+        "precision": 0.376,
+        "recall": 0.4778,
+        "fpr": 0.078
+      },
+      "thr_fpr0.02": 0.9213,
+      "at_fpr0.02": {
+        "tp": 50,
+        "fp": 41,
+        "fn": 153,
+        "tn": 2024,
+        "precision": 0.5495,
+        "recall": 0.2463,
+        "fpr": 0.0199
+      },
+      "thr_fpr0.01": 0.9679,
+      "at_fpr0.01": {
+        "tp": 25,
+        "fp": 20,
+        "fn": 178,
+        "tn": 2045,
+        "precision": 0.5556,
+        "recall": 0.1232,
+        "fpr": 0.0097
+      },
+      "pr_auc": 0.3579,
+      "roc_auc": 0.7886
+    },
+    "mapda": {
+      "thr_f1": 0.0,
+      "at_f1": {
+        "tp": 91,
+        "fp": 406,
+        "fn": 175,
+        "tn": 2468,
+        "precision": 0.1831,
+        "recall": 0.3421,
+        "fpr": 0.1413
+      },
+      "thr_fpr0.02": 0.0007,
+      "at_fpr0.02": {
+        "tp": 1,
+        "fp": 57,
+        "fn": 265,
+        "tn": 2817,
+        "precision": 0.0172,
+        "recall": 0.0038,
+        "fpr": 0.0198
+      },
+      "thr_fpr0.01": 0.0028,
+      "at_fpr0.01": {
+        "tp": 0,
+        "fp": 28,
+        "fn": 266,
+        "tn": 2846,
+        "precision": 0.0,
+        "recall": 0.0,
+        "fpr": 0.0097
+      },
+      "pr_auc": 0.1397,
+      "roc_auc": 0.6727
+    }
+  },
+  "unweighted_C0.1": {
+    "model": "logreg C=0.1 class_weight=None",
+    "aswine": {
+      "thr_f1": 0.1509,
+      "at_f1": {
+        "tp": 119,
+        "fp": 200,
+        "fn": 84,
+        "tn": 1865,
+        "precision": 0.373,
+        "recall": 0.5862,
+        "fpr": 0.0969
+      },
+      "thr_fpr0.02": 0.304,
+      "at_fpr0.02": {
+        "tp": 67,
+        "fp": 41,
+        "fn": 136,
+        "tn": 2024,
+        "precision": 0.6204,
+        "recall": 0.33,
+        "fpr": 0.0199
+      },
+      "thr_fpr0.01": 0.3994,
+      "at_fpr0.01": {
+        "tp": 44,
+        "fp": 20,
+        "fn": 159,
+        "tn": 2045,
+        "precision": 0.6875,
+        "recall": 0.2167,
+        "fpr": 0.0097
+      },
+      "pr_auc": 0.4545,
+      "roc_auc": 0.8271
+    },
+    "mapda": {
+      "thr_f1": 0.0102,
+      "at_f1": {
+        "tp": 111,
+        "fp": 30,
+        "fn": 155,
+        "tn": 2844,
+        "precision": 0.7872,
+        "recall": 0.4173,
+        "fpr": 0.0104
+      },
+      "thr_fpr0.02": 0.0087,
+      "at_fpr0.02": {
+        "tp": 116,
+        "fp": 57,
+        "fn": 150,
+        "tn": 2817,
+        "precision": 0.6705,
+        "recall": 0.4361,
+        "fpr": 0.0198
+      },
+      "thr_fpr0.01": 0.0106,
+      "at_fpr0.01": {
+        "tp": 105,
+        "fp": 28,
+        "fn": 161,
+        "tn": 2846,
+        "precision": 0.7895,
+        "recall": 0.3947,
+        "fpr": 0.0097
+      },
+      "pr_auc": 0.5469,
+      "roc_auc": 0.8102
+    }
+  },
+  "unweighted_C0.01": {
+    "model": "logreg C=0.01 class_weight=None",
+    "aswine": {
+      "thr_f1": 0.1867,
+      "at_f1": {
+        "tp": 76,
+        "fp": 112,
+        "fn": 127,
+        "tn": 1953,
+        "precision": 0.4043,
+        "recall": 0.3744,
+        "fpr": 0.0542
+      },
+      "thr_fpr0.02": 0.2604,
+      "at_fpr0.02": {
+        "tp": 34,
+        "fp": 41,
+        "fn": 169,
+        "tn": 2024,
+        "precision": 0.4533,
+        "recall": 0.1675,
+        "fpr": 0.0199
+      },
+      "thr_fpr0.01": 0.3059,
+      "at_fpr0.01": {
+        "tp": 18,
+        "fp": 20,
+        "fn": 185,
+        "tn": 2045,
+        "precision": 0.4737,
+        "recall": 0.0887,
+        "fpr": 0.0097
+      },
+      "pr_auc": 0.3168,
+      "roc_auc": 0.7963
+    },
+    "mapda": {
+      "thr_f1": 0.0351,
+      "at_f1": {
+        "tp": 139,
+        "fp": 130,
+        "fn": 127,
+        "tn": 2744,
+        "precision": 0.5167,
+        "recall": 0.5226,
+        "fpr": 0.0452
+      },
+      "thr_fpr0.02": 0.0535,
+      "at_fpr0.02": {
+        "tp": 91,
+        "fp": 57,
+        "fn": 175,
+        "tn": 2817,
+        "precision": 0.6149,
+        "recall": 0.3421,
+        "fpr": 0.0198
+      },
+      "thr_fpr0.01": 0.0641,
+      "at_fpr0.01": {
+        "tp": 74,
+        "fp": 28,
+        "fn": 192,
+        "tn": 2846,
+        "precision": 0.7255,
+        "recall": 0.2782,
+        "fpr": 0.0097
+      },
+      "pr_auc": 0.5122,
+      "roc_auc": 0.8259
+    }
+  }
+}

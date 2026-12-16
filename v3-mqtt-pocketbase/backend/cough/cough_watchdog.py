@@ -126,9 +126,11 @@ def main() -> int:
     previous = state.get("status", OK)
     if age <= STALE_S:
         if previous != OK:
-            publish("COUGH_RECOVERED", f"cough classifier live again (last window {age:.0f}s old)")
-            state.update(status=OK, last_alert=now)
+            # Recovery is announced once and immediately: the user needs the
+            # all-clear now, not after the incident cooldown.
+            state.update(status=OK, alert_status=None)
             write_state(state)
+            publish("COUGH_RECOVERED", f"cough classifier live again (last window {age:.0f}s old)")
         print(json.dumps({"status": OK, "age_s": round(age, 1)}))
         return 0
 
@@ -137,6 +139,14 @@ def main() -> int:
     last_alert = float(state.get("last_alert", 0) or 0)
     last_restart = float(state.get("last_restart", 0) or 0)
 
+    # State written by a build without incident tracking: the recorded status
+    # was already announced (it carries last_alert), so adopt it as the
+    # announced status of the running incident instead of re-alerting once
+    # right after the upgrade.
+    if "alert_status" not in state and previous in (STALLED, MIC_DOWN):
+        state["alert_status"] = previous
+    alert_status = state.get("alert_status")
+
     if connected and now - last_restart >= RESTART_COOLDOWN_S:
         # Re-run the gate so /run/pigpulse/audio-ok is re-evaluated, then
         # kick the classifier (ConditionPathExists is checked at start).
@@ -144,19 +154,31 @@ def main() -> int:
         systemctl("restart", "pigpulse-cough.service")
         state["last_restart"] = now
 
-    if previous != status or now - last_alert >= ALERT_COOLDOWN_S:
+    state["status"] = status
+    state["last_age_s"] = round(age, 1)
+
+    # ONE incident -> ONE CRITICAL announcement. The fault character may flip
+    # between STALLED and MIC_DOWN while the same outage lasts; a flip is
+    # re-announced only after ALERT_COOLDOWN_S.
+    # Measured 2026-11-28/29: the old gate `previous != status or now -
+    # last_alert >= ALERT_COOLDOWN_S` turned a single 10 h outage into 38
+    # PocketBase rows (~15.8 min apart) and 38 phone notifications.
+    if status != alert_status and now - last_alert >= ALERT_COOLDOWN_S:
         if connected:
             msg = (f"cough classifier STALLED: no window for {age / 60:.0f} min "
                    "while mic is connected - attempted gate+classifier restart")
         else:
             msg = (f"cough classifier OFFLINE: no window for {age / 60:.0f} min "
                    "and ESP mic is disconnected - physical check needed")
-        publish("COUGH_CLASSIFIER_STALLED", msg)
         state["last_alert"] = now
+        state["alert_status"] = status
+        # Persist BEFORE publishing: if the publish fails, the next tick must
+        # not re-announce the very same fault.
+        write_state(state)
+        publish("COUGH_CLASSIFIER_STALLED", msg)
+    else:
+        write_state(state)
 
-    state["status"] = status
-    state["last_age_s"] = round(age, 1)
-    write_state(state)
     print(json.dumps({"status": status, "age_s": round(age, 1),
                       "mic_connected": connected}))
     return 0

@@ -1,5 +1,5 @@
 {
-  "generated": "2026-11-21",
+  "generated": "2026-11-25 (rebuild appended)",
   "method": "shipped head.json threshold applied to features5s embeddings; recomputed from artifacts on 2026-11-21",
   "threshold": 0.2061,
   "records": [
@@ -11,7 +11,12 @@
       "n": 2268,
       "positives": 203,
       "threshold": 0.2061,
-      "confusion": {"tp": 101, "fp": 145, "fn": 102, "tn": 1920},
+      "confusion": {
+        "tp": 101,
+        "fp": 145,
+        "fn": 102,
+        "tn": 1920
+      },
       "metrics": {
         "accuracy": 0.8911,
         "precision": 0.4106,
@@ -36,7 +41,12 @@
       "n": 3140,
       "positives": 266,
       "threshold": 0.2061,
-      "confusion": {"tp": 0, "fp": 0, "fn": 266, "tn": 2874},
+      "confusion": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 266,
+        "tn": 2874
+      },
       "metrics": {
         "accuracy": 0.9153,
         "accuracy_is_vacuous": true,
@@ -94,6 +104,30 @@
       "dataset": "Pi clip archive",
       "role": "operator-labeled manual runs",
       "note": "Dynamic session counts come from /api/status.manual. Clips are unlabeled until the operator labels them; results are not field accuracy."
+    },
+    {
+      "id": "head_rebuild_20261125",
+      "kind": "labeled_evaluation",
+      "dataset": "aSwine holdout + MAP-DA heldout",
+      "role": "C=0.1 head, FPR<=2% operating point (Master-approved option A)",
+      "threshold": 0.304,
+      "aswine": {
+        "n": 2268,
+        "positives": 203,
+        "confusion": {
+          "tp": 67,
+          "fp": 41,
+          "fn": 136,
+          "tn": 2024
+        },
+        "precision": 0.6204,
+        "recall": 0.33,
+        "fpr": 0.0199
+      },
+      "mapda_note": "recall ~0 at the aSwine threshold (threshold is farm-specific; pre-existing limitation, unchanged by this rebuild)",
+      "replaces": "unweighted C=1.0 thr 0.2061 (F1-optimal, FPR 0.070, recall 0.4975)",
+      "backup": "head.json.bak-pre-rebuild-20261125",
+      "report": "head_rebuild_report_20261125.json"
     }
   ]
 }
