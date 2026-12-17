@@ -37,6 +37,12 @@ class Endpoint:
         self.acked.append(record_id)
         return True
 
+    def list_all(self, collection):
+        return []
+
+    def update(self, collection, record_id, patch):
+        return True
+
 
 class SyncTests(unittest.TestCase):
     def setUp(self):
@@ -710,6 +716,123 @@ class SyncGuardTests(unittest.TestCase):
         self.assertRegex(dest.inserted[0]["id"], r"^[a-z0-9]{15}$")
         self.assertEqual(result["suppressed"], 0)
         self.assertEqual(source.acked, ["mic1"])
+
+
+class ReferenceEndpoint(Endpoint):
+    """Fake for the devices reference collection (no synced flag)."""
+
+    def __init__(self, rows=()):
+        super().__init__()
+        self.rows = [dict(r) for r in rows]
+        self.updated = []
+        self.created = []
+
+    def list_all(self, collection):
+        return [dict(r) for r in self.rows] if collection == "devices" else []
+
+    def update(self, collection, record_id, patch):
+        self.updated.append((collection, record_id, dict(patch)))
+        for row in self.rows:
+            if row.get("id") == record_id:
+                row.update(patch)
+        return True
+
+    def insert(self, collection, payload):
+        self.created.append((collection, dict(payload)))
+        return True
+
+
+class DeviceMirrorTests(unittest.TestCase):
+    def setUp(self):
+        sync._quarantine.clear()
+
+    def test_stale_destination_rows_are_patched_and_missing_rows_created(self):
+        # Measured 2026-12-17: Pi devices were fresh (bridge reconcile_devices)
+        # while the laptop mirror still held lastSeen=0 (s3-mic-01) and
+        # 2026-10-15 (pi-thermal-01) because cloud_sync skips `devices`.
+        source = ReferenceEndpoint([
+            {"id": "bnom3xcodif2jw8", "deviceId": "pi-thermal-01", "status": "online",
+             "lastSeen": 1797482787, "batteryPct": 0, "name": "PigPulse Pi", "type": "thermal"},
+            {"id": "e5zdrp8l5dg4tib", "deviceId": "s3-mic-01", "status": "offline",
+             "lastSeen": 1797445991, "batteryPct": 0, "name": "ESP32-S3", "type": ""},
+            {"id": "v2atpmhd3fjsnti", "deviceId": "esp32-001", "status": "offline",
+             "lastSeen": 1788318056, "batteryPct": 78, "name": "Node", "type": "esp32"},
+        ])
+        dest = ReferenceEndpoint([
+            {"id": "zss8317l3m98dkf", "deviceId": "pi-thermal-01", "status": "offline",
+             "lastSeen": 1792023963620, "batteryPct": 0},
+            {"id": "e5zdrp8l5dg4tib", "deviceId": "s3-mic-01", "status": "online",
+             "lastSeen": 0, "batteryPct": 0},
+        ])
+        stats = sync.mirror_devices(source, dest)
+        self.assertEqual(stats["devices_updated"], 2)
+        self.assertEqual(stats["devices_created"], 1)
+        self.assertEqual(stats["devices_failed"], 0)
+        by_device = {r["deviceId"]: r for r in dest.rows}
+        self.assertEqual(by_device["pi-thermal-01"]["status"], "online")
+        self.assertEqual(by_device["pi-thermal-01"]["lastSeen"], 1797482787)
+        self.assertEqual(by_device["s3-mic-01"]["status"], "offline")
+        self.assertEqual(by_device["s3-mic-01"]["lastSeen"], 1797445991)
+        created = dest.created[0][1]
+        self.assertEqual(created["deviceId"], "esp32-001")
+        self.assertEqual(created["batteryPct"], 78)
+        self.assertRegex(created["id"], r"^[a-z0-9]{15}$")
+        self.assertEqual(created["id"], sync.destination_id("devices", "esp32-001"))
+        # The mirror must never rewrite telemetry or acknowledge source rows.
+        self.assertEqual(source.acked, [])
+        self.assertTrue(all(c == "devices" for c, _ in dest.created))
+
+    def test_second_pass_is_a_no_op(self):
+        source = ReferenceEndpoint([
+            {"id": "e5zdrp8l5dg4tib", "deviceId": "s3-mic-01", "status": "offline",
+             "lastSeen": 1797445991, "batteryPct": 0, "name": "ESP32-S3", "type": ""},
+        ])
+        dest = ReferenceEndpoint([
+            {"id": "e5zdrp8l5dg4tib", "deviceId": "s3-mic-01", "status": "offline",
+             "lastSeen": 1797445991, "batteryPct": 0},
+        ])
+        stats = sync.mirror_devices(source, dest)
+        self.assertEqual(stats["devices_updated"], 0)
+        self.assertEqual(stats["devices_created"], 0)
+        self.assertEqual(dest.updated, [])
+
+    def test_dry_run_changes_nothing(self):
+        source = ReferenceEndpoint([
+            {"id": "e5zdrp8l5dg4tib", "deviceId": "s3-mic-01", "status": "offline",
+             "lastSeen": 1797445991, "batteryPct": 0},
+            {"id": "v2atpmhd3fjsnti", "deviceId": "esp32-001", "status": "offline",
+             "lastSeen": 1788318056, "batteryPct": 78},
+        ])
+        dest = ReferenceEndpoint([
+            {"id": "e5zdrp8l5dg4tib", "deviceId": "s3-mic-01", "status": "online",
+             "lastSeen": 0, "batteryPct": 0},
+        ])
+        stats = sync.mirror_devices(source, dest, dry_run=True)
+        self.assertEqual(stats["devices_updated"], 1)
+        self.assertEqual(stats["devices_created"], 1)
+        self.assertEqual(dest.updated, [])
+        self.assertEqual(dest.created, [])
+
+    def test_sync_pass_runs_the_device_mirror(self):
+        source = ReferenceEndpoint([
+            {"id": "e5zdrp8l5dg4tib", "deviceId": "s3-mic-01", "status": "offline",
+             "lastSeen": 1797445991, "batteryPct": 0},
+        ])
+        dest = ReferenceEndpoint([
+            {"id": "e5zdrp8l5dg4tib", "deviceId": "s3-mic-01", "status": "online",
+             "lastSeen": 0, "batteryPct": 0},
+        ])
+        result = sync.sync_pass(source, dest)
+        self.assertEqual(result["devices"]["devices_updated"], 1)
+        self.assertEqual(dest.rows[0]["lastSeen"], 1797445991)
+        self.assertEqual(result["failed"], 0)
+
+    def test_failed_device_mirror_counts_as_failure(self):
+        source = ReferenceEndpoint([{"deviceId": "x-01", "status": "online", "lastSeen": 1}])
+        dest = ReferenceEndpoint()
+        dest.list_all = lambda collection: None
+        stats = sync.mirror_devices(source, dest)
+        self.assertEqual(stats["devices_failed"], 1)
 
 
 if __name__ == "__main__":

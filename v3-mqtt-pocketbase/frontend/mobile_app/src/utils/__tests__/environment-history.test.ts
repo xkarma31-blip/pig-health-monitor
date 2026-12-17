@@ -387,6 +387,31 @@ assertEqual(assessEnvironmentalReadiness(readyCap).status, 'ready');
 assertEqual(assessEnvironmentalReadiness({ ...readyCap, sourceSupported: false }).status, 'unsupported-source');
 assertEqual(assessEnvironmentalReadiness({ ...readyCap, rowCount: 0, validCount: 0 }).status, 'no-history');
 assertEqual(assessEnvironmentalReadiness({ ...readyCap, validCount: 2 }).status, 'partial-history');
+// The reason must name the check that actually failed. On 2026-12-17 the live
+// screen said "valid coverage 1.00 below required 0.9" — coverage was fine,
+// the sample count was 3 of the 30 required.
+const lowCount = assessEnvironmentalReadiness({ ...readyCap, rowCount: 3, validCount: 3, minValidSamples: 30 });
+assertEqual(
+  lowCount.reason,
+  '3 valid samples below minimum 30',
+  'low sample count is named, not misreported as low coverage',
+);
+assert(
+  !String((lowCount as { reason?: string }).reason).includes('coverage'),
+  'a passing coverage check is never called below required',
+);
+const lowCoverage = assessEnvironmentalReadiness({ ...readyCap, rowCount: 10, validCount: 7 });
+assertEqual(
+  lowCoverage.reason,
+  'valid coverage 0.70 below required 0.8',
+  'genuine low coverage still names coverage',
+);
+const bothFail = assessEnvironmentalReadiness({ ...readyCap, rowCount: 10, validCount: 2 });
+assertEqual(
+  bothFail.reason,
+  '2 valid samples below minimum 5; valid coverage 0.20 below required 0.8',
+  'both failing checks are reported together',
+);
 assertEqual(assessEnvironmentalReadiness({ ...readyCap, inputAgeMs: 999999 }).status, 'stale-input');
 assertEqual(assessEnvironmentalReadiness({ ...readyCap, inputAgeMs: null }).status, 'stale-input', 'no current valid input is stale, not ready');
 assertEqual(assessEnvironmentalReadiness({ ...readyCap, inputAgeMs: -100 }).status, 'ready', 'tiny future skew tolerated');

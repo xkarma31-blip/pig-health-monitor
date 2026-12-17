@@ -240,6 +240,36 @@ class PocketBase:
             self.token = None
         return st == 200
 
+    def list_all(self, collection: str, per_page: int = 200) -> list[dict] | None:
+        """Read one page of a collection (used for reference data: devices)."""
+        st, body = self._req(
+            "GET", f"/api/collections/{collection}/records",
+            query=f"sort=deviceId&perPage={per_page}")
+        if st != 200 or not isinstance(body, dict):
+            if st == 401:
+                self.token = None
+            log.error("%s: list %s failed (HTTP %s) %s",
+                      self.label, collection, st, body)
+            return None
+        items = body.get("items")
+        return items if isinstance(items, list) else None
+
+    def update(self, collection: str, rec_id: str, patch: dict) -> bool:
+        """PATCH one record by id; malformed ids are refused before the call."""
+        if not isinstance(rec_id, str) or not re.fullmatch(r"[a-z0-9]{15}", rec_id):
+            log.error("%s: refusing invalid %s record id %r",
+                      self.label, collection, rec_id)
+            return False
+        st, body = self._req(
+            "PATCH", f"/api/collections/{collection}/records/{rec_id}", patch)
+        if st == 401:
+            self.token = None
+        if st != 200:
+            log.error("%s: update %s/%s failed (HTTP %s) %s",
+                      self.label, collection, rec_id, st, body)
+            return False
+        return True
+
     def insert(self, collection: str, data: dict) -> bool:
         """Insert one record, preserving the original boolean API."""
         return self.insert_with_reason(collection, data)[0]
@@ -433,6 +463,72 @@ def _process_record_inner(src: PocketBase, dst: PocketBase, coll: str, rec: dict
     return "failed"
 
 
+DEVICE_MIRROR_FIELDS = ("status", "lastSeen", "batteryPct")
+DEVICE_CREATE_FIELDS = ("name", "type", "status", "lastSeen", "batteryPct")
+
+
+def mirror_devices(src: PocketBase, dst: PocketBase, dry_run: bool = False) -> dict:
+    """Mirror the Pi's ``devices`` reference rows onto the destination.
+
+    `devices` has no `synced` flag and is deliberately excluded from
+    SYNCED_COLLECTIONS, so the destination kept whatever rows it was seeded
+    with. Measured 2026-12-17: mirror s3-mic-01 lastSeen=0 (status online) and
+    pi-thermal-01 lastSeen=2026-10-15, while the Pi bridge's reconcile_devices
+    reported fresh values (s3-mic-01 1797445991 offline, pi-thermal-01 online).
+    The app's Settings screen reads the mirror, so it showed "Not recently
+    seen" for live hardware. Upsert by deviceId; never touch telemetry, never
+    acknowledge a source row.
+    """
+    stats = {"devices_updated": 0, "devices_created": 0, "devices_failed": 0}
+    if not src.ensure() or not dst.ensure():
+        stats["devices_failed"] += 1
+        return stats
+    src_rows = src.list_all("devices")
+    dst_rows = dst.list_all("devices")
+    if src_rows is None or dst_rows is None:
+        stats["devices_failed"] += 1
+        return stats
+    by_device = {r.get("deviceId"): r for r in dst_rows
+                 if isinstance(r, dict) and r.get("deviceId")}
+    for row in src_rows:
+        if not isinstance(row, dict):
+            continue
+        device_id = row.get("deviceId")
+        if not device_id:
+            continue
+        existing = by_device.get(device_id)
+        if existing is None:
+            # The destination client requires an explicit valid record id;
+            # derive one deterministically so a re-run is an idempotent
+            # duplicate instead of a second row.
+            payload = {"id": destination_id("devices", device_id),
+                       "deviceId": device_id}
+            payload.update({k: row[k] for k in DEVICE_CREATE_FIELDS if k in row})
+            if dry_run:
+                stats["devices_created"] += 1
+                continue
+            if dst.insert("devices", payload):
+                stats["devices_created"] += 1
+            else:
+                stats["devices_failed"] += 1
+            continue
+        want = {k: row[k] for k in DEVICE_MIRROR_FIELDS if k in row}
+        patch = {k: v for k, v in want.items() if existing.get(k) != v}
+        if not patch:
+            continue
+        if dry_run:
+            stats["devices_updated"] += 1
+            continue
+        if dst.update("devices", existing.get("id"), patch):
+            stats["devices_updated"] += 1
+        else:
+            stats["devices_failed"] += 1
+    if stats["devices_updated"] or stats["devices_created"]:
+        log.info("devices: mirrored %d updated, %d created",
+                 stats["devices_updated"], stats["devices_created"])
+    return stats
+
+
 def sync_once(src: PocketBase, dst: PocketBase, dry_run: bool = False) -> dict:
     stats = {"sent": 0, "failed": 0, "quarantined": 0, "suppressed": 0,
              "per_collection": {}}
@@ -481,6 +577,19 @@ def sync_once(src: PocketBase, dst: PocketBase, dry_run: bool = False) -> dict:
     return stats
 
 
+def sync_pass(src: PocketBase, dst: PocketBase, dry_run: bool = False) -> dict:
+    """One full pass: the synced collections plus the devices reference mirror.
+
+    Kept separate from sync_once so the per-record delivery contract (and its
+    tests) stay untouched; the worker loop calls this.
+    """
+    stats = sync_once(src, dst, dry_run=dry_run)
+    mirrored = mirror_devices(src, dst, dry_run=dry_run)
+    stats["devices"] = mirrored
+    stats["failed"] += mirrored["devices_failed"]
+    return stats
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="PigPulse Pi -> cloud sync")
     ap.add_argument("--once", action="store_true", help="single pass, then exit")
@@ -506,13 +615,13 @@ def main() -> int:
         log.info("DRY RUN — nothing will be written")
 
     if args.once:
-        st = sync_once(src, dst, dry_run=args.dry_run)
+        st = sync_pass(src, dst, dry_run=args.dry_run)
         log.info("result: %s", json.dumps(st))
         return 1 if st["failed"] else 0
 
     while True:
         try:
-            st = sync_once(src, dst, dry_run=args.dry_run)
+            st = sync_pass(src, dst, dry_run=args.dry_run)
             if (st["sent"] or st["failed"] or st["quarantined"]
                     or st["suppressed"]):
                 log.info("pass: %s", json.dumps(st))

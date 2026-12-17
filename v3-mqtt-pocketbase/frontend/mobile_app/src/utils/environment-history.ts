@@ -891,9 +891,19 @@ export function assessEnvironmentalReadiness(cap: ForecastCapability): Environme
   }
   const coverage = cap.validCount / cap.rowCount;
   if (cap.validCount < cap.minValidSamples || coverage < cap.requiredCoverage) {
+    // Name the check that actually failed. The old single-string message
+    // reported "valid coverage 1.00 below required 0.9" whenever the sample
+    // count was short but coverage was perfect (seen live 2026-12-17).
+    const failures: string[] = [];
+    if (cap.validCount < cap.minValidSamples) {
+      failures.push(`${cap.validCount} valid samples below minimum ${cap.minValidSamples}`);
+    }
+    if (coverage < cap.requiredCoverage) {
+      failures.push(`valid coverage ${coverage.toFixed(2)} below required ${cap.requiredCoverage}`);
+    }
     return {
       status: 'partial-history',
-      reason: `valid coverage ${coverage.toFixed(2)} below required ${cap.requiredCoverage}`,
+      reason: failures.join('; '),
       coverage,
     };
   }
