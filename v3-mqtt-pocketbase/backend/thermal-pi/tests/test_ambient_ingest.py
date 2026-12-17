@@ -127,6 +127,18 @@ class AmbientStateTests(unittest.TestCase):
         self.assertEqual(s["state"], "esp-offline")
         # Values are kept for display — the state, not erasure, marks them old.
         self.assertAlmostEqual(s["temperature"], 34.09)
+        # micOnline describes the live claim, not the last message ever seen.
+        # Measured 2026-12-17: /ambient said micOnline=true with ageS=36252.9
+        # while /esp/status said connected=false — the last message (10 h old)
+        # carried mic:true. A mic that has not reported for OFFLINE_S is not
+        # online, exactly like a stale socket.
+        self.assertFalse(s["micOnline"])
+
+    def test_lwt_marks_mic_offline(self):
+        self.ing._connected = True
+        self.feed('{"mic":true,"temperature":34.09,"humidity":65.07}')
+        self.feed('{"mic":false,"rms":0,"peak":0,"sr":48000}')
+        self.assertFalse(self.ing.snapshot()["micOnline"])
 
     # ---- LWT / recovery -------------------------------------------------
 

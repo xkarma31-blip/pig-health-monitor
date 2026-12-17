@@ -52,7 +52,7 @@ export default function AboutScreen() {
       <View style={{ marginTop: spacing.xl }}>
         <Text style={[typography.caption, { color: colors.textMuted, marginBottom: spacing.sm }]}>Contact</Text>
         <Text style={[typography.body, { color: colors.textPrimary }]}>Email: support@pighealthmonitor.com</Text>
-        <Text style={[typography.body, { color: colors.textPrimary, marginTop: spacing.sm }]}>Website: https://pig-health-monitor.vercel.app</Text>
+        <Text style={[typography.body, { color: colors.textPrimary, marginTop: spacing.sm }]}>Website: https://pigpulse.expo.app</Text>
       </View>
 
       {/* License */}

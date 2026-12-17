@@ -263,7 +263,11 @@ class AmbientIngest:
             "state": state,
             "ok": state in ("live", "stale"),
             "device": device,
-            "micOnline": mic,
+            # A live claim, not the last message ever seen: a mic that has not
+            # reported for OFFLINE_S is offline even if its last payload said
+            # mic:true (measured 2026-12-17: micOnline=true with ageS=36252.9
+            # while /esp/status connected=false).
+            "micOnline": mic is True and age_msg is not None and age_msg <= OFFLINE_S,
             "temperature": temp,
             "humidity": hum,
             "thi": thi,

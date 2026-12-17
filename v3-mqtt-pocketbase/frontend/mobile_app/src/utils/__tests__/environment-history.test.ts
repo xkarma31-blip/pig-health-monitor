@@ -390,25 +390,26 @@ assertEqual(assessEnvironmentalReadiness({ ...readyCap, validCount: 2 }).status,
 // The reason must name the check that actually failed. On 2026-12-17 the live
 // screen said "valid coverage 1.00 below required 0.9" — coverage was fine,
 // the sample count was 3 of the 30 required.
+const reasonOf = (r: unknown): string | undefined => (r as { reason?: string }).reason;
 const lowCount = assessEnvironmentalReadiness({ ...readyCap, rowCount: 3, validCount: 3, minValidSamples: 30 });
 assertEqual(
-  lowCount.reason,
+  reasonOf(lowCount),
   '3 valid samples below minimum 30',
   'low sample count is named, not misreported as low coverage',
 );
 assert(
-  !String((lowCount as { reason?: string }).reason).includes('coverage'),
+  !String(reasonOf(lowCount)).includes('coverage'),
   'a passing coverage check is never called below required',
 );
 const lowCoverage = assessEnvironmentalReadiness({ ...readyCap, rowCount: 10, validCount: 7 });
 assertEqual(
-  lowCoverage.reason,
+  reasonOf(lowCoverage),
   'valid coverage 0.70 below required 0.8',
   'genuine low coverage still names coverage',
 );
 const bothFail = assessEnvironmentalReadiness({ ...readyCap, rowCount: 10, validCount: 2 });
 assertEqual(
-  bothFail.reason,
+  reasonOf(bothFail),
   '2 valid samples below minimum 5; valid coverage 0.20 below required 0.8',
   'both failing checks are reported together',
 );

@@ -60,13 +60,15 @@ export default function SitemapScreen() {
     },
   }), [theme]);
 
+  // Canonical Expo Web deployment (the Vercel app is retired; the landing
+  // page deploys to Vercel separately). Only routes that exist in this app.
   const links = [
-    { title: 'Home', url: 'https://pig-health-monitor.vercel.app/' },
-    { title: 'Login', url: 'https://pig-health-monitor.vercel.app/login' },
-    { title: 'Metrics', url: 'https://pig-health-monitor.vercel.app/metrics' },
-    { title: 'Events', url: 'https://pig-health-monitor.vercel.app/events' },
-    { title: 'Analytics', url: 'https://pig-health-monitor.vercel.app/analytics' },
-    { title: 'Settings', url: 'https://pig-health-monitor.vercel.app/settings' },
+    { title: 'Home', url: 'https://pigpulse.expo.app/' },
+    { title: 'Login', url: 'https://pigpulse.expo.app/login' },
+    { title: 'Live', url: 'https://pigpulse.expo.app/tabs/live' },
+    { title: 'Events', url: 'https://pigpulse.expo.app/tabs/events' },
+    { title: 'History', url: 'https://pigpulse.expo.app/tabs/history' },
+    { title: 'Settings', url: 'https://pigpulse.expo.app/tabs/settings' },
   ];
 
   const handleLinkPress = (url: string) => {
