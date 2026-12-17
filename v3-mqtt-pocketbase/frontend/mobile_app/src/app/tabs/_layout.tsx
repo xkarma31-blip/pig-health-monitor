@@ -8,6 +8,11 @@ import { useBreakpoint } from '../../hooks/useBreakpoint';
 
 const SIDEBAR_KEY = 'pigpulse.sidebar.collapsed';
 
+// Screens you have left are frozen (React stops re-rendering them), so a tab
+// you are not looking at costs nothing. The upstream type insists on
+// title/action, which only apply to triggers — hence the cast.
+const TAB_SCREEN_OPTIONS = { freezeOnBlur: true } as never;
+
 export default function TabLayout() {
   const tier = useBreakpoint();
   const expanded = tier === 'expanded';
@@ -47,7 +52,7 @@ export default function TabLayout() {
   const railWidth = collapsed ? SIDEBAR_RAIL_WIDTH : SIDEBAR_WIDTH;
 
   return (
-    <Tabs>
+    <Tabs options={{ screenOptions: TAB_SCREEN_OPTIONS }}>
       {expanded ? (
         <View style={styles.expandedRow}>
           <SidebarNav collapsed={collapsed} onToggle={toggleSidebar} />

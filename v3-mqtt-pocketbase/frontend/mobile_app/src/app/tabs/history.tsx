@@ -1,4 +1,5 @@
-import React, { useCallback, useState } from 'react';
+import { FocusFade } from '../../components/primitives/FocusFade';
+import React, { memo, useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, View, Text, ScrollView, StyleSheet } from 'react-native';
 import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { useTheme } from '../../theme';
@@ -26,7 +27,7 @@ import { exportTelemetryCsv, shareData } from '../../utils/data-export';
  * owned by the next lane (B3) and NOTHING here fabricates readings, charts or
  * forecasts. This screen is therefore not complete as a data feature.
  */
-export default function HistoryScreen() {
+function HistoryScreen() {
   const { colors, spacing, typography, radius } = useTheme();
   const router = useRouter();
   const params = useLocalSearchParams<{ section?: string | string[] }>();
@@ -172,6 +173,7 @@ type PendingPanelProps = {
 function PendingPanel({ title, intro, items, footer }: PendingPanelProps) {
   const { colors, spacing, typography, radius } = useTheme();
   return (
+    <FocusFade>
     <View
       style={{
         backgroundColor: colors.surface,
@@ -203,6 +205,7 @@ function PendingPanel({ title, intro, items, footer }: PendingPanelProps) {
         {footer}
       </Text>
     </View>
+    </FocusFade>
   );
 }
 
@@ -219,3 +222,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
 });
+
+// Memoized: switching tabs rebuilds the navigator's screen elements, which would
+// otherwise re-render every tab (including the ones you cannot see).
+export default memo(HistoryScreen);

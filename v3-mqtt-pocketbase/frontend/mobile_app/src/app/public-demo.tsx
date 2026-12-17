@@ -9,7 +9,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Link } from 'expo-router';
-import { useTheme } from '../theme';
+import { useTheme, readableSecondary, readableStatus, statusColor } from '../theme';
+import { BrandWordmark, Card, ScreenHeader } from '../components/primitives';
 
 type Esp = { connected?: boolean; peer?: string; nonzeroPct?: number; rate?: number };
 type Cough = {
@@ -37,7 +38,8 @@ async function getJSON<T>(path: string): Promise<T | null> {
 }
 
 export default function PublicDemoScreen() {
-  const { theme } = useTheme();
+  const theme = useTheme();
+  const { colors, spacing, radius, typography } = theme;
   const [esp, setEsp] = useState<Esp | null>(null);
   const [cough, setCough] = useState<Cough | null>(null);
   const [frame, setFrame] = useState<ThermalFrame | null>(null);
@@ -89,8 +91,8 @@ export default function PublicDemoScreen() {
 
   if (Platform.OS !== 'web') {
     return (
-      <View style={[styles.center, { backgroundColor: theme.colors.background }]}>
-        <Text style={{ color: theme.colors.textPrimary }}>Open this page in a browser.</Text>
+      <View style={[styles.center, { backgroundColor: colors.bg }]}>
+        <Text style={{ color: colors.textPrimary }}>Open this page in a browser.</Text>
       </View>
     );
   }
@@ -104,93 +106,133 @@ export default function PublicDemoScreen() {
   const frameAgeS = frame && frame.ts ? Math.max(0, (now - frame.ts) / 1000) : null;
 
   return (
-    <ScrollView style={{ backgroundColor: theme.colors.background }} contentContainerStyle={styles.wrap}>
-      <Text style={styles.h1}>PigPulse</Text>
-      <Text style={styles.sub}>Public demo · read-only · screening only, not a clinical device</Text>
+    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={styles.wrap}>
+      <ScreenHeader
+        title="Public demo"
+        subtitle="Read-only · screening only, not a clinical device"
+        top={<BrandWordmark height={26} />}
+      />
 
-      <Card title="Barn mic">
+      <DemoCard title="Barn mic">
         <Row k="Ingest" v={live ? 'LIVE' : 'OFFLINE'} tone={live ? 'ok' : 'bad'} />
         <Row k="Peer" v={esp?.peer || '—'} />
-        <Row k="Signal (non-zero)" v={`${pct.toFixed(1)} %`} />
-        <View style={styles.bar}><View style={[styles.barFill, { width: `${Math.max(0, Math.min(100, pct))}%` }]} /></View>
-      </Card>
+        <Row k="Signal (non-zero)" v={`${pct.toFixed(1)} %`} last />
+        <View style={[styles.bar, { backgroundColor: colors.divider, borderRadius: radius.pill }]}>
+          <View
+            style={{
+              height: '100%',
+              width: `${Math.max(0, Math.min(100, pct))}%`,
+              backgroundColor: colors.accent,
+              borderRadius: radius.pill,
+            }}
+          />
+        </View>
+      </DemoCard>
 
-      <Card title="Thermal scene">
+      <DemoCard title="Thermal scene">
         <Row k="Centre" v={frame?.center ?? thermal?.center} big />
         <Row k="Max" v={frame?.max} />
         <Row k="Ambient" v={frame?.ambient ?? thermal?.ambient} />
         <Row k="Frame rate" v={frame?.fps} />
         <Row k="Frame age" v={frameAgeS !== null ? `${frameAgeS.toFixed(1)} s` : '—'} />
-        <Row k="Status" v={frame?.ok ? 'frame valid' : 'no valid frame'} />
-        <Text style={styles.note}>Scene screening only. A scene-centre value is not an animal temperature.</Text>
-      </Card>
+        <Row k="Status" v={frame?.ok ? 'frame valid' : 'no valid frame'} last />
+        <Text style={[typography.footnote, { color: readableSecondary(theme), marginTop: spacing.md }]}>
+          Scene screening only. A scene-centre value is not an animal temperature.
+        </Text>
+      </DemoCard>
 
-      <Card title="Cough classifier">
+      <DemoCard title="Cough classifier">
         <Row k="State" v={coughActive ? 'ACTIVE' : 'OFFLINE'} tone={coughActive ? 'ok' : 'bad'} />
         <Row k="Verdict (60 s)" v={verdict} />
         <Row k="Windows scored" v={String(windows)} />
-        <Row k="Over threshold" v={rate !== null && rate !== undefined ? `${rate.toFixed(1)} %` : '—'} />
-        <Text style={styles.note}>Ranks, does not diagnose. At the operating threshold there are false positives.</Text>
-      </Card>
+        <Row k="Over threshold" v={rate !== null && rate !== undefined ? `${rate.toFixed(1)} %` : '—'} last />
+        <Text style={[typography.footnote, { color: readableSecondary(theme), marginTop: spacing.md }]}>
+          Ranks, does not diagnose. At the operating threshold there are false positives.
+        </Text>
+      </DemoCard>
 
-      <Card title="Recent alerts">
+      <DemoCard title="Recent alerts">
         {alerts.length === 0 ? (
-          <Text style={styles.muted}>No alerts recorded.</Text>
+          <Text style={[typography.bodySmall, { color: readableSecondary(theme) }]}>No alerts recorded.</Text>
         ) : (
           alerts.map((a, i) => (
-            <View key={`${a.created}-${i}`} style={styles.alert}>
-              <Text style={styles.alertTitle}>{a.type || 'ALERT'} · {a.deviceId || ''}</Text>
-              <Text style={styles.muted} numberOfLines={3}>{a.message || ''}</Text>
+            <View
+              key={`${a.created}-${i}`}
+              style={{
+                backgroundColor: statusColor(colors, 'watch').bg,
+                borderRadius: radius.md,
+                borderCurve: 'continuous',
+                padding: spacing.md,
+                marginTop: i === 0 ? 0 : spacing.sm,
+              }}
+            >
+              <Text style={[typography.bodySmall, { color: colors.textPrimary, fontWeight: '700' }]}>
+                {a.type || 'ALERT'} · {a.deviceId || ''}
+              </Text>
+              <Text style={[typography.bodySmall, { color: readableSecondary(theme), marginTop: 2 }]} numberOfLines={3}>
+                {a.message || ''}
+              </Text>
             </View>
           ))
         )}
-      </Card>
+      </DemoCard>
 
-      <Text style={styles.footer}>Updated {updated} · refreshes every {REFRESH_MS / 1000} s</Text>
-      <Link href="/web" style={styles.link}>Technician sign-in →</Link>
+      <Text style={[typography.footnote, { color: readableSecondary(theme), textAlign: 'center', marginTop: spacing.xs }]}>
+        Updated {updated} · refreshes every {REFRESH_MS / 1000} s
+      </Text>
+      <Link href="/web" style={[typography.body, styles.link, { color: colors.accent }]}>Technician sign-in</Link>
     </ScrollView>
   );
 }
 
-function Card({ title, children }: { title: string; children: React.ReactNode }) {
-  const { theme } = useTheme();
+function DemoCard({ title, children }: { title: string; children: React.ReactNode }) {
+  const { colors, spacing, typography } = useTheme();
   return (
-    <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.divider }]}>
-      <Text style={[styles.cardTitle, { color: theme.colors.textSecondary }]}>{title}</Text>
-      {children}
+    <View style={{ marginBottom: spacing.lg }}>
+      <Text accessibilityRole="header" style={[typography.sectionTitle, { color: colors.textPrimary, marginBottom: spacing.sm, paddingHorizontal: spacing.xs }]}>
+        {title}
+      </Text>
+      <Card>{children}</Card>
     </View>
   );
 }
 
-function Row({ k, v, tone, big }: { k: string; v: string | number | null | undefined; tone?: 'ok' | 'bad'; big?: boolean }) {
-  const { theme } = useTheme();
-  const color = tone === 'ok' ? theme.colors.healthy : tone === 'bad' ? theme.colors.alert : theme.colors.textPrimary;
+function Row({ k, v, tone, big, last }: { k: string; v: string | number | null | undefined; tone?: 'ok' | 'bad'; big?: boolean; last?: boolean }) {
+  const theme = useTheme();
+  const { colors, typography } = theme;
+  const color =
+    tone === 'ok'
+      ? readableStatus(theme, colors.healthy)
+      : tone === 'bad'
+        ? readableStatus(theme, colors.alert)
+        : colors.textPrimary;
   const text = v === null || v === undefined || v === '' ? '—' : String(v);
   return (
-    <View style={styles.row}>
-      <Text style={[styles.k, { color: theme.colors.textSecondary }]}>{k}</Text>
-      <Text style={[big ? styles.big : styles.v, { color }]}>{text}</Text>
+    <View
+      style={[
+        styles.row,
+        last ? null : { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.divider },
+      ]}
+      accessible
+      accessibilityLabel={`${k}: ${text}`}
+    >
+      <Text style={[typography.body, { color: readableSecondary(theme) }]}>{k}</Text>
+      <Text
+        style={[
+          big ? typography.stat : typography.headline,
+          { color, textAlign: 'right', flexShrink: 0, fontVariant: ['tabular-nums'] },
+        ]}
+      >
+        {text}
+      </Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { padding: 16, paddingBottom: 40, maxWidth: 760, width: '100%', alignSelf: 'center' },
+  wrap: { padding: 16, paddingBottom: 120, maxWidth: 760, width: '100%', alignSelf: 'center' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  h1: { fontSize: 30, fontWeight: '800', color: '#39d0d8', letterSpacing: 0.4 },
-  sub: { color: '#9aa7b4', fontSize: 14, marginBottom: 14 },
-  card: { borderWidth: 1, borderRadius: 12, padding: 16, marginBottom: 14 },
-  cardTitle: { fontSize: 13, textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 8, fontWeight: '700' },
-  row: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 5, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.06)' },
-  k: { fontSize: 15 },
-  v: { fontSize: 15, fontWeight: '700', textAlign: 'right', flexShrink: 0 },
-  big: { fontSize: 30, fontWeight: '800', textAlign: 'right', flexShrink: 0 },
-  bar: { height: 10, backgroundColor: '#0b0f14', borderRadius: 5, overflow: 'hidden', marginTop: 8 },
-  barFill: { height: '100%', backgroundColor: '#3ddc84' },
-  note: { color: '#9aa7b4', fontSize: 12, marginTop: 8 },
-  muted: { color: '#9aa7b4', fontSize: 13 },
-  alert: { borderLeftWidth: 3, borderLeftColor: '#ffb454', backgroundColor: 'rgba(255,180,84,0.08)', borderRadius: 6, padding: 8, marginBottom: 8 },
-  alertTitle: { fontWeight: '800', fontSize: 13, marginBottom: 2 },
-  footer: { color: '#9aa7b4', fontSize: 12, textAlign: 'center', marginTop: 6 },
-  link: { color: '#39d0d8', fontSize: 14, textAlign: 'center', marginTop: 12, fontWeight: '700' },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, paddingVertical: 10, minHeight: 44 },
+  bar: { height: 8, overflow: 'hidden', marginTop: 4 },
+  link: { textAlign: 'center', marginTop: 12, fontWeight: '600', minHeight: 44 },
 });

@@ -1,11 +1,13 @@
-import React, { ReactNode } from 'react';
-import { TouchableOpacity, Text, StyleSheet } from 'react-native';
+import React, { ReactNode, useState } from 'react';
+import { Animated, Platform, Pressable, StyleSheet, Text } from 'react-native';
 import { useTheme } from '../../theme';
+
+const useNativeDriver = Platform.OS !== 'web';
 
 type ActionButtonVariant = 'primary' | 'secondary' | 'warning' | 'danger';
 
 type ActionButtonProps = {
-  children: ReactNode; // Changed from label
+  children: ReactNode;
   onPress: () => void;
   variant?: ActionButtonVariant;
   accessibilityLabel?: string;
@@ -13,8 +15,13 @@ type ActionButtonProps = {
   disabled?: boolean;
 };
 
+/**
+ * Primary = filled brand green. Secondary / warning / danger are tinted
+ * (soft fill, readable text) the way iOS "tinted" buttons are, so only one
+ * action on a screen ever shouts.
+ */
 export function ActionButton({
-  children, // Changed from label
+  children,
   onPress,
   variant = 'primary',
   accessibilityLabel,
@@ -22,67 +29,55 @@ export function ActionButton({
   disabled = false,
 }: ActionButtonProps) {
   const { colors, spacing, typography, radius } = useTheme();
+  const [scale] = useState(() => new Animated.Value(1));
 
-  const getBackgroundColor = (): string => {
+  const palette = (() => {
     switch (variant) {
-      case 'primary':
-        return colors.primary;
       case 'secondary':
-        return colors.secondary;
+        return { bg: colors.accentSoft, fg: colors.textPrimary };
       case 'warning':
-        return colors.warning;
+        return { bg: colors.watchSoft, fg: colors.textPrimary };
       case 'danger':
-        return colors.error;
+        return { bg: colors.alertSoft, fg: colors.alert };
       default:
-        return colors.primary;
+        return { bg: colors.accent, fg: colors.onAccent };
     }
-  };
+  })();
 
-  const getTextColor = (): string => {
-    if (variant === 'primary') {
-      return (colors as unknown as Record<string, string>).onPrimary ?? colors.textPrimary;
-    }
-    return colors.textPrimary;
-  };
+  const spring = (to: number, speed: number) =>
+    Animated.spring(scale, { toValue: to, useNativeDriver, speed, bounciness: 0 }).start();
 
   return (
-    <TouchableOpacity
-      style={[
-        styles.button,
-        {
-          backgroundColor: getBackgroundColor(),
-          borderRadius: radius.md,
-          paddingVertical: spacing.sm,
-          paddingHorizontal: spacing.md,
-          minHeight: 44,
-          minWidth: 44,
-        },
-        disabled && styles.disabled,
-      ]}
-      onPress={onPress}
-      disabled={disabled}
-      activeOpacity={0.7}
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? (typeof children === 'string' ? children : 'Action button')} // Updated accessibilityLabel
-      accessibilityHint={accessibilityHint}
-      accessibilityState={{ disabled }}
-    >
-      {typeof children === 'string' ? (
-        <Text
-          style={[
-            typography.body,
-            {
-              color: getTextColor(),
-              fontWeight: '600',
-            },
-          ]}
-        >
-          {children}
-        </Text>
-      ) : (
-        children
-      )}
-    </TouchableOpacity>
+    <Animated.View style={{ transform: [{ scale }], opacity: disabled ? 0.5 : 1 }}>
+      <Pressable
+        style={[
+          styles.button,
+          {
+            backgroundColor: palette.bg,
+            borderRadius: radius.md,
+            borderCurve: 'continuous',
+            paddingVertical: spacing.md,
+            paddingHorizontal: spacing.xl,
+            minHeight: 50,
+            minWidth: 44,
+          },
+        ]}
+        onPress={onPress}
+        onPressIn={() => spring(0.97, 50)}
+        onPressOut={() => spring(1, 24)}
+        disabled={disabled}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel ?? (typeof children === 'string' ? children : 'Action button')}
+        accessibilityHint={accessibilityHint}
+        accessibilityState={{ disabled }}
+      >
+        {typeof children === 'string' ? (
+          <Text style={[typography.headline, { color: palette.fg }]}>{children}</Text>
+        ) : (
+          children
+        )}
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -90,10 +85,7 @@ const styles = StyleSheet.create({
   button: {
     alignItems: 'center',
     justifyContent: 'center',
-    flexDirection: 'row', // Added to allow icon + text
-    gap: 8, // Added for spacing between icon and text
-  },
-  disabled: {
-    opacity: 0.5,
+    flexDirection: 'row',
+    gap: 8,
   },
 });

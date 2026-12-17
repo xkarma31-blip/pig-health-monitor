@@ -1,7 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { memo, useEffect, useMemo, useState } from 'react';
 import { Platform, ScrollView, Text, TextInput, TouchableOpacity, View, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
-import { useTheme } from '../../theme';
+import { useTheme, readableSecondary, readableStatus } from '../../theme';
 import { useAuth } from '../../hooks/useAuth';
 import { subscribeSensors } from '../../utils/pocketbase-data';
 import { telemetryTime } from '../../utils/telemetry-time';
@@ -27,10 +27,12 @@ import {
   EmptyState,
   IconChip,
   ListGroup,
+  ScreenHeader,
   SegmentedControl,
   SensorGridIcon,
   Skeleton,
   useToast,
+  FocusFade,
 } from '../../components/primitives';
 import { playSound, setSoundEnabled as applySoundPreference } from '../../utils/sounds';
 import { haptic } from '../../utils/haptics';
@@ -76,8 +78,9 @@ function toNode(raw: Record<string, unknown>, index: number): Node {
   };
 }
 
-export default function SettingsScreen() {
-  const { colors, spacing, radius, typography, schemeOverride, setSchemeOverride, mode } = useTheme();
+function SettingsScreen() {
+  const theme = useTheme();
+  const { colors, spacing, radius, typography, schemeOverride, setSchemeOverride, mode } = theme;
   const router = useRouter();
   const { user, loading: authLoading, logout } = useAuth();
   const { showToast } = useToast();
@@ -158,7 +161,7 @@ export default function SettingsScreen() {
       : source.kind === 'lan' ? { fg: colors.watch }
         : source.kind === 'remote' ? { fg: colors.accent }
           : source.kind === 'offline' ? { fg: colors.alert }
-            : { fg: colors.textMuted };
+            : { fg: readableSecondary(theme) };
   const modeHelp =
     accessMode === 'auto'
       ? 'Probes hotspot → venue LAN → tunnel, then uses the fastest reachable. Stale data is labelled.'
@@ -227,20 +230,21 @@ export default function SettingsScreen() {
   };
 
   return (
+    <FocusFade>
     <ScrollView
       style={[styles.screen, { backgroundColor: colors.bg, flex: 1 }]}
       contentContainerStyle={[
-        { padding: spacing.lg, paddingBottom: spacing.xxl + 60 },
+        { padding: spacing.lg, paddingBottom: spacing.xxl * 2 + 66 },
         contentMax ? { width: '100%', maxWidth: contentMax, alignSelf: 'center' } : null,
       ]}
       showsVerticalScrollIndicator={false}
     >
-      <Text style={[typography.h1, { color: colors.textPrimary }]}>Settings</Text>
+      <ScreenHeader title="Settings" />
 
       {Platform.OS !== 'web' && (
         <View style={{ marginTop: spacing.xl }}>
           <View style={styles.sectionHead}>
-            <Text style={[typography.caption, { color: colors.textMuted }]}>Connection</Text>
+            <Text accessibilityRole="header" style={[typography.sectionTitle, { color: colors.textPrimary }]}>Connection</Text>
             <Text style={[typography.bodySmall, { color: sourceTone.fg, fontSize: 14, fontWeight: '800' }]}>
               {sourceLabel}
             </Text>
@@ -259,7 +263,7 @@ export default function SettingsScreen() {
               <Text style={[typography.bodySmall, { color: colors.textSecondary, marginTop: spacing.sm }]}>
                 {modeHelp}
               </Text>
-              <Text style={[typography.bodySmall, { color: colors.textMuted, marginTop: 4 }]}>
+              <Text style={[typography.bodySmall, { color: readableSecondary(theme), marginTop: 4 }]}>
                 {getAccessReason()}
               </Text>
               <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: spacing.sm, flexWrap: 'wrap' }}>
@@ -288,10 +292,10 @@ export default function SettingsScreen() {
                   {remoteTestText}
                 </Text>
               </View>
-              <Text style={[typography.caption, { color: colors.textMuted, marginTop: spacing.md }]}>
+              <Text style={[typography.headline, { color: colors.textPrimary, marginTop: spacing.lg }]}>
                 Remote (public) PocketBase URL
               </Text>
-              <Text style={[typography.bodySmall, { color: colors.textMuted, marginBottom: 4, fontSize: 13 }]}>
+              <Text style={[typography.bodySmall, { color: readableSecondary(theme), marginBottom: 4, fontSize: 13 }]}>
                 Use a public tunnel URL — not the Tailscale IP — if the phone has no Tailscale.
               </Text>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -299,7 +303,7 @@ export default function SettingsScreen() {
                   value={remoteUrl}
                   onChangeText={setRemoteUrl}
                   placeholder="https://your-public-pb-url"
-                  placeholderTextColor={colors.textMuted}
+                  placeholderTextColor={readableSecondary(theme)}
                   autoCapitalize="none"
                   autoCorrect={false}
                   keyboardType="url"
@@ -323,8 +327,8 @@ export default function SettingsScreen() {
       {/* Hardware nodes */}
       <View style={{ marginTop: spacing.xl }}>
         <View style={styles.sectionHead}>
-          <Text style={[typography.caption, { color: colors.textMuted }]}>Hardware nodes</Text>
-          <Text style={[typography.bodySmall, { color: colors.textMuted, fontSize: 16 }]}>
+          <Text accessibilityRole="header" style={[typography.sectionTitle, { color: colors.textPrimary }]}>Hardware nodes</Text>
+          <Text style={[typography.bodySmall, { color: readableSecondary(theme), fontSize: 16 }]}>
             {state === 'ready' ? `${nodes.length} ${nodes.length === 1 ? 'node' : 'nodes'}` : '—'}
           </Text>
         </View>
@@ -369,11 +373,11 @@ export default function SettingsScreen() {
                       ? { fg: colors.healthy, soft: colors.healthySoft }
                       : freshness === 'stale'
                         ? { fg: colors.watch, soft: colors.watchSoft }
-                        : { fg: colors.textMuted, soft: colors.surfaceAlt };
+                        : { fg: readableSecondary(theme), soft: colors.surfaceAlt };
                   return (
                     <View
                       key={node.id}
-                      style={nodeColumns > 1 ? { flex: 1, paddingHorizontal: spacing.sm / 2 } : null}
+                      style={[{ marginBottom: spacing.md }, nodeColumns > 1 ? { flex: 1, paddingHorizontal: spacing.sm / 2 } : null]}
                     >
                       <ListGroup>
                         <View style={{ padding: spacing.md }}>
@@ -385,24 +389,24 @@ export default function SettingsScreen() {
                               {node.name}
                             </Text>
                           </View>
-                          <Text style={[typography.bodySmall, { color: colors.textMuted, marginTop: 4, marginLeft: 46, fontSize: 16 }]}>
+                          <Text style={[typography.bodySmall, { color: readableSecondary(theme), marginTop: 4, marginLeft: 50, fontSize: 16 }]}>
                             {node.firmware}
                           </Text>
                           <View style={[styles.nodeStats, { marginTop: spacing.md }]}>
                             <View>
-                              <Text style={[typography.label, { color: colors.textMuted, fontSize: 16 }]}>Power</Text>
-                              <Text style={[typography.body, { color: colors.textPrimary, marginTop: 3, fontWeight: '600' }]}>{node.power}</Text>
+                              <Text style={[typography.bodySmall, { color: readableSecondary(theme) }]}>Power</Text>
+                              <Text style={[typography.headline, { color: colors.textPrimary, marginTop: 2 }]}>{node.power}</Text>
                             </View>
                             <View>
-                              <Text style={[typography.label, { color: colors.textMuted, fontSize: 16 }]}>Signal</Text>
-                              <Text style={[typography.body, { color: colors.textPrimary, marginTop: 3, fontWeight: '600' }]}>{node.rssi}</Text>
+                              <Text style={[typography.bodySmall, { color: readableSecondary(theme) }]}>Signal</Text>
+                              <Text style={[typography.headline, { color: colors.textPrimary, marginTop: 2 }]}>{node.rssi}</Text>
                             </View>
                             <View>
-                              <Text style={[typography.label, { color: colors.textMuted, fontSize: 16 }]}>Status</Text>
+                              <Text style={[typography.bodySmall, { color: readableSecondary(theme) }]}>Status</Text>
                               <Text
                                 style={[
-                                  typography.body,
-                                  { color: freshnessTone.fg, marginTop: 3, fontWeight: '600' },
+                                  typography.headline,
+                                  { color: freshness === 'recent' || freshness === 'stale' ? readableStatus(theme, freshnessTone.fg) : readableSecondary(theme), marginTop: 2 },
                                 ]}
                               >
                                 {freshnessLabel(freshness)}
@@ -425,7 +429,7 @@ export default function SettingsScreen() {
 
       {/* Appearance */}
       <View style={{ marginTop: spacing.xl }}>
-        <Text style={[typography.caption, { color: colors.textMuted, marginBottom: spacing.sm }]}>Appearance</Text>
+        <Text accessibilityRole="header" style={[typography.sectionTitle, { color: colors.textPrimary, marginBottom: spacing.md, paddingHorizontal: spacing.xs }]}>Appearance</Text>
         <SegmentedControl
           options={[
             { key: 'system', label: 'System' },
@@ -435,14 +439,14 @@ export default function SettingsScreen() {
           value={schemeOverride}
           onChange={setSchemeOverride}
         />
-        <Text style={[typography.bodySmall, { color: colors.textMuted, fontSize: 16, marginTop: spacing.sm }]}>
+        <Text style={[typography.bodySmall, { color: readableSecondary(theme), fontSize: 16, marginTop: spacing.sm }]}>
           Saved on this device — currently following {schemeOverride === 'system' ? `system (${mode})` : `${mode} mode`}
         </Text>
       </View>
 
       {/* Sound feedback — silent by default, opt-in */}
       <View style={{ marginTop: spacing.xl }}>
-        <Text style={[typography.caption, { color: colors.textMuted, marginBottom: spacing.sm }]}>Sound feedback</Text>
+        <Text accessibilityRole="header" style={[typography.sectionTitle, { color: colors.textPrimary, marginBottom: spacing.md, paddingHorizontal: spacing.xs }]}>Sound feedback</Text>
         <SegmentedControl
           options={[
             { key: 'off', label: 'Off' },
@@ -459,14 +463,14 @@ export default function SettingsScreen() {
             if (enabled) playSound('tap');
           }}
         />
-        <Text style={[typography.bodySmall, { color: colors.textMuted, fontSize: 16, marginTop: spacing.sm }]}>
+        <Text style={[typography.bodySmall, { color: readableSecondary(theme), fontSize: 16, marginTop: spacing.sm }]}>
           PigPulse is silent until you turn this on. Vibration and accessibility cues stay available.
         </Text>
       </View>
 
       {/* Account */}
       <View style={{ marginTop: spacing.xl }}>
-        <Text style={[typography.caption, { color: colors.textMuted, marginBottom: spacing.sm }]}>Account</Text>
+        <Text accessibilityRole="header" style={[typography.sectionTitle, { color: colors.textPrimary, marginBottom: spacing.md, paddingHorizontal: spacing.xs }]}>Account</Text>
         <ListGroup>
           {authLoading ? (
             <View style={{ padding: spacing.md, minHeight: 44, justifyContent: 'center' }}>
@@ -479,7 +483,7 @@ export default function SettingsScreen() {
                   <Text style={[typography.h2, { color: colors.textPrimary, fontSize: 16 }]} numberOfLines={1}>
                     {user.email ?? user.displayName ?? 'Signed in'}
                   </Text>
-                  <Text style={[typography.bodySmall, { color: colors.textMuted, marginTop: 2, fontSize: 16 }]}>
+                  <Text style={[typography.bodySmall, { color: readableSecondary(theme), marginTop: 2, fontSize: 16 }]}>
                     Signed in on this device
                   </Text>
                 </View>
@@ -499,7 +503,7 @@ export default function SettingsScreen() {
                 accessibilityHint="Ends your session on this device"
               >
                 <Text style={[typography.h2, { color: colors.alert, flex: 1, fontSize: 16 }]}>Sign out</Text>
-                <ChevronRightIcon size={16} color={colors.textMuted} />
+                <ChevronRightIcon size={16} color={colors.textSecondary} />
               </TouchableOpacity>
             </>
           ) : (
@@ -517,11 +521,11 @@ export default function SettingsScreen() {
             >
               <View style={{ flex: 1 }}>
                 <Text style={[typography.h2, { color: colors.textPrimary, flex: 0, fontSize: 16 }]}>Log in</Text>
-                <Text style={[typography.bodySmall, { color: colors.textMuted, marginTop: 2, fontSize: 16 }]}>
+                <Text style={[typography.bodySmall, { color: readableSecondary(theme), marginTop: 2, fontSize: 16 }]}>
                   Sign in to view your events, roster, and sensor readings
                 </Text>
               </View>
-              <ChevronRightIcon size={16} color={colors.textMuted} />
+              <ChevronRightIcon size={16} color={colors.textSecondary} />
             </TouchableOpacity>
           )}
         </ListGroup>
@@ -529,10 +533,11 @@ export default function SettingsScreen() {
 
       {/* About */}
       <View style={{ marginTop: spacing.xl }}>
-        <Text style={[typography.caption, { color: colors.textMuted, marginBottom: spacing.sm }]}>About</Text>
-        <Text style={[typography.bodySmall, { color: colors.textMuted, fontSize: 16 }]}>Pigpulse · v{APP_VERSION}</Text>
+        <Text accessibilityRole="header" style={[typography.sectionTitle, { color: colors.textPrimary, marginBottom: spacing.md, paddingHorizontal: spacing.xs }]}>About</Text>
+        <Text style={[typography.bodySmall, { color: readableSecondary(theme), fontSize: 16 }]}>Pigpulse · v{APP_VERSION}</Text>
       </View>
     </ScrollView>
+    </FocusFade>
   );
 }
 
@@ -545,3 +550,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   gridRow: { flexDirection: 'row', marginHorizontal: -6, marginBottom: 12 },
 });
+
+// Memoized: switching tabs rebuilds the navigator's screen elements, which would
+// otherwise re-render every tab (including the ones you cannot see).
+export default memo(SettingsScreen);

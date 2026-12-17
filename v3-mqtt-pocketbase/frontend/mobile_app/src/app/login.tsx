@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, Platform, StyleSheet, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, Platform, StyleSheet, ActivityIndicator, Alert, ScrollView } from 'react-native';
 import { router } from 'expo-router';
-import { useTheme } from '../theme';
+import { useTheme, elevation, readableSecondary, readableStatus } from '../theme';
+import { ActionButton, BrandWordmark, SegmentedControl, WarningIcon, CheckIcon } from '../components/primitives';
 import { haptic } from '../utils/haptics';
 import { goBackOrHome } from '../utils/navigation';
 import { loginWithEmail, loginAdmin } from '../utils/pocketbase-auth';
@@ -15,7 +16,8 @@ export default function LoginScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
-  const { theme } = useTheme();
+  const theme = useTheme();
+  const { colors, spacing, radius, typography } = theme;
 
   const isWeb = Platform.OS === 'web';
 
@@ -68,153 +70,112 @@ export default function LoginScreen() {
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
-      <View style={[
-        styles.card,
-        {
-          backgroundColor: theme.colors.surface,
-          borderColor: theme.colors.border,
-          shadowColor: theme.colors.shadow,
-        },
-      ]}>
+    <ScrollView
+      style={{ backgroundColor: colors.bg }}
+      contentContainerStyle={styles.scroll}
+      keyboardShouldPersistTaps="handled"
+    >
+      <View style={styles.content}>
         <TouchableOpacity
-          style={[
-            styles.closeBtn,
-            { backgroundColor: theme.colors.surfaceVariant },
-          ]}
+          style={[styles.closeBtn, { backgroundColor: colors.surface, ...elevation(theme, 1) }]}
           onPress={() => { haptic('light'); goBackOrHome(router); }}
           accessibilityRole="button"
           accessibilityLabel="Close login"
           accessibilityHint="Returns to the previous screen"
         >
-          <Text style={[styles.closeBtnText, { color: theme.colors.textSecondary }]}>✕</Text>
+          <Text style={[typography.headline, { color: readableSecondary(theme) }]}>✕</Text>
         </TouchableOpacity>
 
-        <Text style={[styles.title, { color: theme.colors.primary }]}>Pig Health Monitor</Text>
-        <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>
-          Sign in to access your farm monitoring dashboard
+        <View style={{ alignItems: 'center', marginTop: spacing.xxl }}>
+          <BrandWordmark height={40} />
+        </View>
+
+        <Text accessibilityRole="header" style={[typography.largeTitle, styles.centered, { color: colors.textPrimary, marginTop: spacing.xxl }]}>
+          Sign in
+        </Text>
+        <Text style={[typography.callout, styles.centered, { color: readableSecondary(theme), marginTop: spacing.xs, marginBottom: spacing.xl }]}>
+          Access your farm monitoring dashboard
         </Text>
 
         {/* Role toggle — admin sees mock data & files (legacy demo), end-user sees live herd */}
-        <View style={styles.roleRow}>
-          {(['user', 'admin'] as Role[]).map((r) => (
-            <TouchableOpacity
-              key={r}
-              style={[
-                styles.roleBtn,
-                {
-                  backgroundColor: role === r ? theme.colors.primary : theme.colors.surfaceVariant,
-                },
-              ]}
-              onPress={() => { haptic('light'); setRole(r); }}
-              accessibilityRole="button"
-              accessibilityLabel={`${r === 'admin' ? 'Admin' : 'End-user'} sign-in`}
-              accessibilityState={{ selected: role === r }}
-            >
-              <Text
-                style={[
-                  styles.roleBtnText,
-                  { color: role === r ? theme.colors.onAccent : theme.colors.textSecondary },
-                ]}
-              >
-                {r === 'admin' ? 'ADMIN' : 'END-USER'}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-        <Text style={[styles.roleHint, { color: theme.colors.textMuted }]}>
+        <SegmentedControl<Role>
+          options={[
+            { key: 'user', label: 'End-user' },
+            { key: 'admin', label: 'Admin' },
+          ]}
+          value={role}
+          onChange={setRole}
+        />
+        <Text style={[typography.footnote, styles.centered, { color: readableSecondary(theme), marginTop: spacing.sm, marginBottom: spacing.xl }]}>
           {role === 'admin'
             ? 'Admin — mock data & files, legacy-style demo review.'
             : 'End-user — live herd data from the MQTT→PocketBase pipeline.'}
         </Text>
 
-        <View style={styles.inputContainer}>
-          <Text style={[styles.label, { color: theme.colors.textSecondary }]}>EMAIL</Text>
-          <TextInput
-            style={[
-              styles.input,
-              {
-                backgroundColor: theme.colors.backgroundVariant,
-                borderColor: theme.colors.border,
-                color: theme.colors.textPrimary,
-              },
-            ]}
-            placeholder={role === 'admin' ? 'admin@example.com' : 'farmer@example.com'}
-            placeholderTextColor={theme.colors.textDisabled}
-            value={email}
-            onChangeText={setEmail}
-            autoCapitalize="none"
-            keyboardType="email-address"
-            accessibilityLabel="Email address"
-          />
-        </View>
-
-        <View style={styles.inputContainer}>
-          <Text style={[styles.label, { color: theme.colors.textSecondary }]}>PASSWORD</Text>
-          <TextInput
-            style={[
-              styles.input,
-              {
-                backgroundColor: theme.colors.backgroundVariant,
-                borderColor: theme.colors.border,
-                color: theme.colors.textPrimary,
-              },
-            ]}
-            placeholder="••••••"
-            placeholderTextColor={theme.colors.textDisabled}
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry
-            accessibilityLabel="Password"
-          />
-        </View>
-
-        <TouchableOpacity
-          style={[
-            styles.loginBtn,
-            { backgroundColor: theme.colors.primary },
-          ]}
-          onPress={handleLogin}
-          disabled={loading}
-          activeOpacity={0.8}
-          accessibilityRole="button"
-          accessibilityLabel="Authenticate"
+        {/* Grouped fields, like iOS Settings */}
+        <View
+          style={{
+            backgroundColor: colors.surface,
+            borderRadius: radius.lg,
+            borderCurve: 'continuous',
+            ...elevation(theme, 1),
+          }}
         >
-          {loading ? (
-            <ActivityIndicator color={theme.colors.onAccent} />
-          ) : (
-            <Text style={[styles.loginBtnText, { color: theme.colors.onAccent }]}>SIGN IN</Text>
-          )}
-        </TouchableOpacity>
+          <View style={styles.field}>
+            <Text style={[typography.bodySmall, { color: readableSecondary(theme), fontWeight: '600', width: 104 }]}>Email</Text>
+            <TextInput
+              style={[styles.input, typography.callout, { color: colors.textPrimary }]}
+              placeholder={role === 'admin' ? 'admin@example.com' : 'farmer@example.com'}
+              placeholderTextColor={colors.textSecondary}
+              value={email}
+              onChangeText={setEmail}
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="email-address"
+              accessibilityLabel="Email address"
+            />
+          </View>
+          <View style={{ height: StyleSheet.hairlineWidth, marginLeft: spacing.lg, backgroundColor: colors.divider }} />
+          <View style={styles.field}>
+            <Text style={[typography.bodySmall, { color: readableSecondary(theme), fontWeight: '600', width: 104 }]}>Password</Text>
+            <TextInput
+              style={[styles.input, typography.callout, { color: colors.textPrimary }]}
+              placeholder="Required"
+              placeholderTextColor={colors.textSecondary}
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry
+              accessibilityLabel="Password"
+            />
+          </View>
+        </View>
+
+        <View style={{ marginTop: spacing.xl }}>
+          <ActionButton
+            onPress={handleLogin}
+            disabled={loading}
+            accessibilityLabel="Authenticate"
+          >
+            {loading ? (
+              <ActivityIndicator color={colors.onAccent} />
+            ) : (
+              <Text style={[typography.headline, { color: colors.onAccent }]}>Sign in</Text>
+            )}
+          </ActionButton>
+        </View>
 
         {error && (
-          <View style={[
-            styles.feedbackBox,
-            {
-              backgroundColor: theme.colors.errorContainer + '20',
-              borderColor: theme.colors.error,
-            },
-          ]}>
-            <Text style={[styles.feedbackError, { color: theme.colors.error }]}>⚠️ {error}</Text>
+          <View style={[styles.feedback, { backgroundColor: colors.alertSoft, borderRadius: radius.md }]} accessibilityLiveRegion="polite">
+            <WarningIcon size={18} color={colors.alert} />
+            <Text style={[typography.bodySmall, styles.feedbackText, { color: readableStatus(theme, colors.alert) }]}>{error}</Text>
           </View>
         )}
 
         {success && (
-          <View style={[
-            styles.feedbackBox,
-            {
-              backgroundColor: theme.colors.successContainer + '20',
-              borderColor: theme.colors.success,
-            },
-          ]}>
-            <Text style={[styles.feedbackSuccess, { color: theme.colors.success }]}>✅ Authentication successful!</Text>
-          </View>
-        )}
-
-        {!isWeb && (
-          <View style={{ marginTop: 24, alignItems: 'center' }}>
-            <Text style={[styles.guestBtnText, { color: theme.colors.textSecondary }]}>
-              Self-hosted PocketBase auth.
+          <View style={[styles.feedback, { backgroundColor: colors.healthySoft, borderRadius: radius.md }]} accessibilityLiveRegion="polite">
+            <CheckIcon size={18} color={colors.healthy} />
+            <Text style={[typography.bodySmall, styles.feedbackText, { color: readableStatus(theme, colors.healthy) }]}>
+              Authentication successful
             </Text>
           </View>
         )}
@@ -225,37 +186,27 @@ export default function LoginScreen() {
           accessibilityRole="button"
           accessibilityLabel="Continue as guest"
         >
-          <Text style={[styles.guestBtnText, { color: theme.colors.textSecondary }]}>Continue as Guest</Text>
+          <Text style={[typography.headline, { color: colors.accent }]}>Continue as guest</Text>
         </TouchableOpacity>
+
+        {!isWeb && (
+          <Text style={[typography.footnote, styles.centered, { color: readableSecondary(theme), marginTop: spacing.sm }]}>
+            Self-hosted PocketBase auth.
+          </Text>
+        )}
       </View>
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  card: {
-    padding: 32,
-    borderRadius: 16,
-    borderWidth: 1,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 12,
-    elevation: 8,
-    width: '100%',
-    maxWidth: 400,
-    alignSelf: 'center',
-    position: 'relative',
-  },
+  scroll: { flexGrow: 1, justifyContent: 'center', padding: 20 },
+  content: { width: '100%', maxWidth: 420, alignSelf: 'center', paddingVertical: 24 },
+  centered: { textAlign: 'center' },
   closeBtn: {
     position: 'absolute',
-    top: 16,
-    right: 16,
+    top: 0,
+    right: 0,
     width: 44,
     height: 44,
     alignItems: 'center',
@@ -263,102 +214,9 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     zIndex: 10,
   },
-  closeBtnText: {
-    fontSize: 20,
-    fontWeight: 'bold',
-  },
-  title: {
-    fontSize: 28,
-    fontWeight: '700',
-    textAlign: 'center',
-    marginBottom: 8,
-  },
-  subtitle: {
-    fontSize: 16,
-    textAlign: 'center',
-    marginBottom: 32,
-    lineHeight: 20,
-  },
-  roleRow: {
-    flexDirection: 'row',
-    gap: 12,
-    marginBottom: 8,
-  },
-  roleBtn: {
-    flex: 1,
-    padding: 12,
-    borderRadius: 12,
-    alignItems: 'center',
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-  roleBtnText: {
-    fontSize: 14,
-    fontWeight: '700',
-    letterSpacing: 0.5,
-  },
-  roleHint: {
-    fontSize: 12.5,
-    marginBottom: 20,
-    textAlign: 'center',
-    lineHeight: 17,
-  },
-  inputContainer: {
-    marginBottom: 20,
-  },
-  label: {
-    fontSize: 14,
-    fontWeight: '600',
-    marginBottom: 8,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  input: {
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 16,
-    fontSize: 16,
-    minHeight: 48,
-  },
-  loginBtn: {
-    padding: 16,
-    borderRadius: 12,
-    alignItems: 'center',
-    marginTop: 8,
-    minHeight: 48,
-  },
-  loginBtnText: {
-    fontSize: 16,
-    fontWeight: '700',
-    letterSpacing: 0.5,
-  },
-  feedbackBox: {
-    marginTop: 16,
-    padding: 16,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
-  feedbackError: {
-    fontSize: 14,
-    fontWeight: '600',
-    textAlign: 'center',
-    lineHeight: 20,
-  },
-  feedbackSuccess: {
-    fontSize: 14,
-    fontWeight: '600',
-    textAlign: 'center',
-    lineHeight: 20,
-  },
-  guestBtn: {
-    padding: 16,
-    alignItems: 'center',
-    marginTop: 16,
-    borderRadius: 12,
-  },
-  guestBtnText: {
-    fontSize: 16,
-    fontWeight: '600',
-    textDecorationLine: 'underline',
-  },
+  field: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, minHeight: 56 },
+  input: { flex: 1, minHeight: 48 },
+  feedback: { flexDirection: 'row', alignItems: 'center', marginTop: 16, padding: 14 },
+  feedbackText: { flex: 1, marginLeft: 10, fontWeight: '600' },
+  guestBtn: { minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: 12 },
 });

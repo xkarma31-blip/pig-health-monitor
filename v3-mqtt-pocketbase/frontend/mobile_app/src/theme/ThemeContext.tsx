@@ -7,7 +7,7 @@
  * (theme / themeMode / mode / isDark / contrast / borderRadius / ...).
  */
 
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Platform, useColorScheme } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
@@ -149,41 +149,46 @@ export function ThemeProvider({ children, initialMode = 'auto' }: ThemeProviderP
 
   const themeMode: ThemeMode = schemeOverride === 'system' ? 'auto' : schemeOverride;
 
-  const setThemeMode = (mode: ThemeMode) => {
+  const setThemeMode = useCallback((mode: ThemeMode) => {
     setSchemeOverride(mode === 'auto' ? 'system' : mode);
-  };
+  }, []);
 
-  const toggleTheme = () => {
+  const toggleTheme = useCallback(() => {
     setSchemeOverride((prev) => {
       if (prev === 'system') return systemScheme === 'dark' ? 'light' : 'dark';
       return prev === 'light' ? 'dark' : 'light';
     });
-  };
+  }, [systemScheme]);
 
-  const toggleHighContrast = () => {
+  const toggleHighContrast = useCallback(() => {
     setIsHighContrast((h) => !h);
-  };
+  }, []);
 
-  const value: ThemeContextType = {
-    ...theme,
-    theme,
-    themeMode,
-    setThemeMode,
-    toggleTheme,
-    isHighContrast,
-    toggleHighContrast,
-    schemeOverride,
-    setSchemeOverride,
-    radius: theme.borderRadius,
-    scheme: theme.mode,
-    textMuted: theme.colors.textMuted,
-    shadows: theme.colors.shadow,
-    opacity: 1,
-    zIndex: 1000,
-    transitions: 'all 0.3s ease',
-    breakpoints: { xs: 0, sm: 600, md: 960, lg: 1280, xl: 1920 },
-    mediaQuery: '(min-width: 600px)',
-  };
+  // One stable object per real change: when only unrelated state above the
+  // provider re-renders, none of the components that read the theme do.
+  const value: ThemeContextType = useMemo(
+    () => ({
+      ...theme,
+      theme,
+      themeMode,
+      setThemeMode,
+      toggleTheme,
+      isHighContrast,
+      toggleHighContrast,
+      schemeOverride,
+      setSchemeOverride,
+      radius: theme.borderRadius,
+      scheme: theme.mode,
+      textMuted: theme.colors.textMuted,
+      shadows: theme.colors.shadow,
+      opacity: 1,
+      zIndex: 1000,
+      transitions: 'all 0.3s ease',
+      breakpoints: { xs: 0, sm: 600, md: 960, lg: 1280, xl: 1920 },
+      mediaQuery: '(min-width: 600px)',
+    }),
+    [theme, themeMode, setThemeMode, toggleTheme, isHighContrast, toggleHighContrast, schemeOverride],
+  );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }

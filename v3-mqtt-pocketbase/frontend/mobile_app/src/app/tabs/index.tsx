@@ -1,8 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, Text, TouchableOpacity, View, StyleSheet } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useIsFocused, useRouter } from 'expo-router';
 
-import { useTheme, type Status, type ThemeColors } from '../../theme';
+import { useTheme, readableSecondary, readableStatus, type Status, type ThemeColors } from '../../theme';
 import { useAuth } from '../../hooks/useAuth';
 import { resolveSelectedSource } from '../../utils/pocketbase';
 import {
@@ -20,13 +20,23 @@ import { usePiThermal } from '../../hooks/usePiThermal';
 import {
   BrandWordmark,
   Badge,
+  Card,
+  Disclosure,
   ListGroup,
   ListRow,
+  ScreenHeader,
+  SectionHeader,
   Skeleton,
   EmptyState,
-  ThermalThumbnail,
+  StatusSpectrum,
+  ThermalHero,
   ThermometerIcon,
+  WarningIcon,
+  NAV_HEIGHT,
+  type SpectrumItem,
+  FocusFade,
 } from '../../components/primitives';
+import type { ThermalHeroState } from '../../components/primitives/ThermalHero';
 import { playSound } from '../../utils/sounds';
 import { haptic } from '../../utils/haptics';
 import { telemetryTime } from '../../utils/telemetry-time';
@@ -162,17 +172,34 @@ function FreshnessBadge({ band }: { band: 'fresh' | 'aging' | 'stale' | 'unknown
 }
 
 function SummaryCell({ label, value, color }: { label: string; value: number; color: string }) {
-  const { colors, typography } = useTheme();
+  const theme = useTheme();
+  const { typography, spacing } = theme;
   return (
     <View
-      style={{ flex: 1 }}
+      style={{ flex: 1, paddingRight: spacing.sm }}
       accessible
       accessibilityLabel={`${label}: ${value}`}
     >
-      <Text style={[typography.bodySmall, { color: colors.textSecondary }]}>{label}</Text>
-      <Text style={[typography.stat, { color }]}>{value}</Text>
+      <Text style={[typography.stat, { color, fontVariant: ['tabular-nums'] }]}>{value}</Text>
+      <Text style={[typography.bodySmall, { color: readableSecondary(theme), marginTop: 2 }]} numberOfLines={1}>
+        {label}
+      </Text>
     </View>
   );
+}
+
+/** Word that accompanies a device's status colour. */
+function statusWord(status: Status): string {
+  switch (status) {
+    case 'healthy':
+      return 'Normal';
+    case 'watch':
+      return 'Watch';
+    case 'alert':
+      return 'Alert';
+    default:
+      return 'No status';
+  }
 }
 
 type DeviceRow = {
@@ -184,8 +211,9 @@ type DeviceRow = {
   trend: number[];
 };
 
-export default function HomeScreen() {
-  const { colors, spacing, radius, typography } = useTheme();
+function HomeScreen() {
+  const theme = useTheme();
+  const { colors, spacing, radius, typography } = theme;
   const router = useRouter();
   useAuth();
   const tier = useBreakpoint();
@@ -201,16 +229,23 @@ export default function HomeScreen() {
   } = usePocketbaseRealtime();
 
   const [loading, setLoading] = useState(true);
+  const [minShown, setMinShown] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [farmName, setFarmName] = useState('');
   const [penName, setPenName] = useState('');
   const [deviceNames, setDeviceNames] = useState<Record<string, string>>({});
 
-  // Debounce the loading indicator — give PB 850ms to deliver first frame.
+  // Skeleton: shown for at least 300 ms (no flash), and until the first data
+  // arrives — but never longer than 850 ms.
   useEffect(() => {
-    const t = setTimeout(() => setLoading(false), 850);
-    return () => clearTimeout(t);
+    const min = setTimeout(() => setMinShown(true), 300);
+    const max = setTimeout(() => setLoading(false), 850);
+    return () => {
+      clearTimeout(min);
+      clearTimeout(max);
+    };
   }, []);
+  const showSkeleton = loading && !(minShown && connectionStatus !== 'connecting');
 
   // Saved farm / pen names from setup — re-read on focus so a rename shows here.
   useFocusEffect(
@@ -264,7 +299,7 @@ export default function HomeScreen() {
   const transport = transportView(connectionStatus);
   const tone = toneColors(colors, transport.tone);
   const topAlert = devices.find((d) => d.status === 'alert');
-  const farmPrefix = farmName ? `${farmName} · ` : '';
+  const title = farmName || 'Overview';
 
   const subtitle =
     connectionStatus === 'error'
@@ -274,17 +309,14 @@ export default function HomeScreen() {
         : connectionStatus === 'empty'
           ? 'Connected · no telemetry records yet'
           : connectionStatus === 'connecting'
-            ? farmName
-              ? `${farmName} · connecting to PocketBase…`
-              : 'Connecting to PocketBase…'
+            ? 'Connecting to PocketBase…'
             : hasDevices
-              ? `${farmPrefix}${devices.length} device${devices.length !== 1 ? 's' : ''} reporting`
-              : farmName
-                ? `${farmName} · no devices reporting`
-                : 'No devices reporting';
+              ? `${devices.length} device${devices.length !== 1 ? 's' : ''} reporting`
+              : 'No devices reporting';
 
   // Live barn status via the shared hook (console frames or fresh PB rows).
-  const pi = usePiThermal();
+  const isFocused = useIsFocused();
+  const pi = usePiThermal({ enabled: isFocused, tickMs: 2000 });
   const piLive = pi.live || pi.pbFresh;
   const piStale = !piLive && !!pi.pbStats;
   // The thermal tile headline uses the SAME zero-guard as the device rows: the
@@ -321,11 +353,47 @@ export default function HomeScreen() {
     return rows;
   }, [devices, penColumns]);
 
+  const heroState: ThermalHeroState = piLive ? 'live' : piStale ? 'stale' : 'offline';
+  const heroMessage = piStale
+    ? 'pi-thermal-01 · stale — check the barn'
+    : 'No live thermal data — barn offline';
+  const heroLabel = piLive
+    ? 'pi-thermal-01 · scene temp · live'
+    : piStale
+      ? 'pi-thermal-01 · last stored scene reading'
+      : 'pi-thermal-01';
+  const heroPixels =
+    piLive && pi.frame && Array.isArray(pi.frame.pixels) ? pi.frame.pixels : null;
+
+  const statusItems: SpectrumItem[] = useMemo(
+    () => [
+      { key: 'normal', label: 'normal', count: summary.status.normal, status: 'healthy' },
+      { key: 'watch', label: 'watch', count: summary.status.watch, status: 'watch' },
+      { key: 'alert', label: 'alert', count: summary.status.alert, status: 'alert' },
+      { key: 'unknown', label: 'no status', count: summary.status.unknown, status: 'neutral' },
+    ],
+    [summary.status.normal, summary.status.watch, summary.status.alert, summary.status.unknown],
+  );
+  const openThermal = useCallback(() => router.push('/thermal'), [router]);
+
+  const renderDevice = (device: DeviceRow, rowIdx: number) => (
+    <ListRow
+      title={device.name}
+      subtitle={device.note}
+      value={device.temp}
+      statusLabel={statusWord(device.status)}
+      status={device.status}
+      trend={device.trend}
+      index={rowIdx}
+    />
+  );
+
   return (
+    <FocusFade>
     <ScrollView
       style={{ backgroundColor: colors.bg, flex: 1 }}
       contentContainerStyle={[
-        { padding: spacing.lg, paddingBottom: spacing.xxl + 60 },
+        { padding: spacing.lg, paddingTop: spacing.md, paddingBottom: NAV_HEIGHT + spacing.xxl * 2 },
         contentMax ? { width: '100%', maxWidth: contentMax, alignSelf: 'center' } : null,
       ]}
       showsVerticalScrollIndicator={false}
@@ -334,91 +402,99 @@ export default function HomeScreen() {
       }
     >
       {/* Header */}
-      <View style={styles.header}>
-        <View style={{ flex: 1 }}>
-          <View style={styles.brandRow}>
+      <ScreenHeader
+        title={title}
+        subtitle={subtitle}
+        top={
+          <View style={styles.topRow}>
             {/* The official wordmark from the brand PDFs — the light and dark
                 artwork are swapped by the app's own theme. */}
-            <BrandWordmark height={28} />
-          </View>
-          <Text style={[typography.bodySmall, { color: colors.textSecondary, marginTop: 4 }]}>
-            {subtitle}
-          </Text>
-          {maintenanceFault ? (
-            <MaintenanceNotice
-              fault={maintenanceFault}
-              diagnostics={diagnosticsLine({
-                pbUrl: pbUrlForDiagnostics,
-                connectionStatus,
-                thermalLive: piLive,
-                deviceCount: devices.length,
-              })}
-            />
-          ) : null}
-          {hasDevices ? (
-            <View style={{ marginTop: spacing.sm }}>
-              <FreshnessBadge band={freshness.band} />
+            <BrandWordmark height={34} />
+            <View
+              style={[styles.pill, { backgroundColor: tone.bg, borderRadius: radius.pill }]}
+              accessible
+              accessibilityLabel={`Connection: ${transport.label}`}
+            >
+              <View style={[styles.dot, { backgroundColor: tone.fg }]} />
+              <Text style={[typography.label, { color: readableStatus(theme, tone.fg) }]}>{transport.label}</Text>
             </View>
-          ) : null}
-        </View>
-        <View
-          style={[
-            styles.pill,
-            { backgroundColor: tone.bg, borderRadius: radius.pill },
-          ]}
-        >
-          <Text style={[typography.label, { color: tone.fg }]}>{transport.label}</Text>
-        </View>
-      </View>
+          </View>
+        }
+      >
+        {hasDevices ? (
+          <View style={{ marginTop: spacing.sm }}>
+            <FreshnessBadge band={freshness.band} />
+          </View>
+        ) : null}
+      </ScreenHeader>
+
+      {maintenanceFault ? (
+        <MaintenanceNotice
+          fault={maintenanceFault}
+          diagnostics={diagnosticsLine({
+            pbUrl: pbUrlForDiagnostics,
+            connectionStatus,
+            thermalLive: piLive,
+            deviceCount: devices.length,
+          })}
+        />
+      ) : null}
 
       {/* Connection error detail */}
       {lastError ? (
         <TouchableOpacity
           activeOpacity={0.7}
           onPress={reconnect}
-          style={[styles.errorBar, { backgroundColor: colors.alertSoft, borderRadius: radius.md, marginTop: spacing.md }]}
+          style={[
+            styles.errorBar,
+            { backgroundColor: colors.alertSoft, borderRadius: radius.md, marginTop: spacing.md },
+          ]}
           accessibilityRole="button"
           accessibilityLabel={`Connection error: ${lastError}. Tap to retry.`}
         >
-          <Text style={[typography.bodySmall, { color: colors.alert }]}>
-            ⚠ {lastError} — tap to retry
+          <WarningIcon size={18} color={colors.alert} />
+          <Text style={[typography.bodySmall, { color: readableStatus(theme, colors.alert), flex: 1, marginLeft: spacing.sm }]}>
+            {lastError} — tap to retry
           </Text>
         </TouchableOpacity>
       ) : null}
 
+      {/* Hero: the live barn thermal scene */}
+      <View style={{ marginTop: spacing.md }}>
+        <ThermalHero
+          pixels={heroPixels}
+          min={pi.frame?.min}
+          max={pi.frame?.max}
+          state={heroState}
+          temp={typeof piTemp === 'number' ? piTemp : null}
+          deviceLabel={heroLabel}
+          message={heroMessage}
+          aspectRatio={tier === 'compact' ? 1.45 : 2.2}
+          onPress={openThermal}
+        />
+      </View>
+
       {/* Device monitoring summary — device counts, not a herd-health verdict */}
-      <View
-        style={[
-          styles.summaryCard,
-          { backgroundColor: colors.surface, borderRadius: radius.lg, marginTop: spacing.lg },
-        ]}
-      >
-        <Text style={[typography.caption, { color: colors.textMuted }]}>Device monitoring</Text>
+      <Card style={{ marginTop: spacing.lg }}>
+        <Text style={[typography.headline, { color: colors.textPrimary }]}>Device monitoring</Text>
         <View style={styles.summaryRow}>
           <SummaryCell label="Devices" value={summary.total} color={colors.textPrimary} />
-          <SummaryCell label="Reported status" value={reportedCount} color={colors.info} />
+          <SummaryCell label="Reported" value={reportedCount} color={colors.textPrimary} />
           <SummaryCell
             label="Needs review"
             value={needsReview}
-            color={needsReview > 0 ? colors.alert : colors.textMuted}
+            color={needsReview > 0 ? colors.alert : readableSecondary(theme)}
           />
         </View>
-        <Text style={[typography.body, { color: colors.textSecondary, marginTop: spacing.sm }]}>
-          Reported: {summary.status.normal} normal · {summary.status.watch} watch ·{' '}
-          {summary.status.alert} alert · {summary.status.unknown} no status
-        </Text>
-        <Text style={[typography.body, { color: colors.textSecondary, marginTop: 2 }]}>
+        <StatusSpectrum items={statusItems} />
+        <Text style={[typography.bodySmall, { color: readableSecondary(theme), marginTop: spacing.lg }]}>
           Freshness: {summary.freshness.fresh} fresh · {summary.freshness.aging} aging ·{' '}
           {summary.freshness.stale} stale · {summary.freshness.unknown} untimed
         </Text>
-        <Text style={[typography.body, { color: colors.textMuted, marginTop: spacing.sm }]}>
+        <Text style={[typography.footnote, { color: readableSecondary(theme), marginTop: spacing.xs }]}>
           Counts come from devices and their own reported status — not a herd-health score.
         </Text>
-        <Text style={[typography.body, { color: colors.textMuted, marginTop: 4 }]}>
-          Freshness compares the newest recorded timestamp only; the schema carries no
-          producer-age or clock-quality field, so a skewed device clock cannot be detected here.
-        </Text>
-      </View>
+      </Card>
 
       {!hasDevices && connectionStatus !== 'error' ? (
         <TouchableOpacity
@@ -433,7 +509,7 @@ export default function HomeScreen() {
           accessibilityLabel="Waiting for the first telemetry record"
           accessibilityHint="Opens the PocketBase connection settings"
         >
-          <Text style={[typography.body, { color: colors.textMuted }]}>
+          <Text style={[typography.body, { color: readableSecondary(theme) }]}>
             {connectionStatus === 'empty'
               ? 'No telemetry records yet — devices have not reported'
               : 'Connect to PocketBase to receive device telemetry'}
@@ -441,65 +517,34 @@ export default function HomeScreen() {
         </TouchableOpacity>
       ) : null}
 
-      {/* Thermal view */}
-      <TouchableOpacity
-        activeOpacity={0.85}
-        onPress={() => {
-          playSound('tap');
-          haptic('light');
-          router.push('/thermal');
-        }}
-        style={[styles.feedCard, { backgroundColor: colors.surface, borderRadius: radius.lg, marginTop: spacing.lg }]}
-        accessibilityRole="button"
-        accessibilityLabel="Thermal view"
-        accessibilityHint="Opens the thermal camera preview"
-      >
-        <View style={{ flexDirection: 'row' as any, alignItems: 'center', flex: 1 }}>
-          <ThermalThumbnail />
-          <View style={{ marginLeft: spacing.md, flex: 1 }}>
-            <Text style={[typography.h2, { color: colors.textPrimary }]}>Thermal view</Text>
-            <Text style={[typography.bodySmall, { color: colors.textSecondary, marginTop: 2 }]}>
-              {piLive
-                ? `pi-thermal-01 · scene ${typeof piTemp === 'number' ? piTemp.toFixed(1) : '—'}°C · live`
-                : piStale
-                  ? 'pi-thermal-01 · stale — check the barn'
-                  : 'No live thermal data — barn offline'}
-            </Text>
-          </View>
-        </View>
-        <Badge label={piLive ? 'Live' : piStale ? 'Stale' : 'Offline'} status={piLive ? 'healthy' : piStale ? 'watch' : 'info'} />
-      </TouchableOpacity>
-
       {/* Needs attention */}
       {topAlert ? (
         <View style={{ marginTop: spacing.xl }}>
-          <Text style={[typography.caption, { color: colors.textMuted, marginBottom: spacing.sm }]}>
-            Needs attention
-          </Text>
+          <SectionHeader title="Needs attention" />
           <ListGroup>
-            <ListRow title={topAlert.name} subtitle={topAlert.note} value={topAlert.temp} status="alert" />
+            <ListRow
+              title={topAlert.name}
+              subtitle={topAlert.note}
+              value={topAlert.temp}
+              statusLabel={statusWord(topAlert.status)}
+              status="alert"
+            />
           </ListGroup>
         </View>
       ) : null}
 
       {/* Devices / pens grid */}
       <View style={{ marginTop: spacing.xl }}>
-        <View style={styles.sectionHead}>
-          <Text style={[typography.caption, { color: colors.textMuted }]}>
-            {devices.length > 0 ? 'Devices' : penName || 'Pens'}
-          </Text>
-          {devices.length > 0 ? (
-            <Text style={[typography.body, { color: colors.textMuted }]}>
-              {devices.length} monitored
-            </Text>
-          ) : null}
-        </View>
-        {loading ? (
-          <Skeleton rows={penColumns === 1 ? 5 : 3} />
+        <SectionHeader
+          title={devices.length > 0 ? 'Devices' : penName || 'Pens'}
+          trailing={devices.length > 0 ? `${devices.length} monitored` : undefined}
+        />
+        {showSkeleton ? (
+          <Skeleton rows={penColumns === 1 ? 4 : 3} />
         ) : devices.length === 0 ? (
           <ListGroup>
             <EmptyState
-              icon={<ThermometerIcon size={18} color={colors.accent} />}
+              icon={<ThermometerIcon size={22} color={colors.accent} />}
               title="No devices reporting"
               message={
                 connectionStatus === 'empty'
@@ -508,55 +553,67 @@ export default function HomeScreen() {
               }
             />
           </ListGroup>
+        ) : penColumns === 1 ? (
+          <ListGroup>
+            {devices.map((device, i) => (
+              <React.Fragment key={device.id}>{renderDevice(device, i)}</React.Fragment>
+            ))}
+          </ListGroup>
         ) : (
           <View>
             {deviceRows.map((row, rowIdx) => (
-              <View key={`row-${rowIdx}`} style={penColumns > 1 ? styles.gridRow : null}>
+              <View key={`row-${rowIdx}`} style={styles.gridRow}>
                 {row.map((device) => (
-                  <View
-                    key={device.id}
-                    style={penColumns > 1 ? { flex: 1, paddingHorizontal: spacing.sm / 2 } : null}
-                  >
-                    <ListGroup>
-                      <ListRow
-                        title={device.name}
-                        subtitle={device.note}
-                        value={device.temp}
-                        status={device.status}
-                        trend={device.trend}
-                        index={rowIdx}
-                      />
-                    </ListGroup>
+                  <View key={device.id} style={{ flex: 1, paddingHorizontal: spacing.sm / 2 }}>
+                    <ListGroup>{renderDevice(device, rowIdx)}</ListGroup>
                   </View>
                 ))}
-                {penColumns > 1 && row.length < penColumns
+                {row.length < penColumns
                   ? Array.from({ length: penColumns - row.length }).map((_, i) => (
                       <View key={`fill-${i}`} style={{ flex: 1, paddingHorizontal: spacing.sm / 2 }} />
                     ))
                   : null}
               </View>
             ))}
-            <Text style={[typography.body, { color: colors.textMuted, marginTop: spacing.sm }]}>
-              Legacy display thresholds ({LEGACY_WATCH_C.toFixed(1)}/{LEGACY_ALERT_C.toFixed(1)}°C)
-              label a device-REPORTED temperature only — never a device status or a count, and never
-              applied to a scene or ambient reading.
-            </Text>
           </View>
         )}
       </View>
+
+      {/* Fine print — kept one tap away, never removed */}
+      <View style={{ marginTop: spacing.xl }}>
+        <Disclosure title="About these numbers">
+          <Text style={[typography.footnote, { color: readableSecondary(theme) }]}>
+            Freshness compares the newest recorded timestamp only; the schema carries no
+            producer-age or clock-quality field, so a skewed device clock cannot be detected here.
+          </Text>
+          <Text style={[typography.footnote, { color: readableSecondary(theme), marginTop: spacing.sm }]}>
+            Legacy display thresholds ({LEGACY_WATCH_C.toFixed(1)}/{LEGACY_ALERT_C.toFixed(1)}°C)
+            label a device-REPORTED temperature only — never a device status or a count, and never
+            applied to a scene or ambient reading.
+          </Text>
+        </Disclosure>
+      </View>
     </ScrollView>
+    </FocusFade>
   );
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row' as any, justifyContent: 'space-between', alignItems: 'flex-start' },
-  brandRow: { flexDirection: 'row' as any, alignItems: 'center' },
-  pill: { paddingVertical: 5, paddingHorizontal: 11 },
-  errorBar: { paddingVertical: 10, paddingHorizontal: 14, minHeight: 44, justifyContent: 'center' as any },
+  topRow: { flexDirection: 'row' as any, justifyContent: 'space-between', alignItems: 'center' },
+  pill: { flexDirection: 'row' as any, alignItems: 'center', paddingVertical: 6, paddingHorizontal: 12 },
+  dot: { width: 7, height: 7, borderRadius: 4, marginRight: 6 },
+  errorBar: {
+    flexDirection: 'row' as any,
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    minHeight: 44,
+  },
   waitBar: { minHeight: 44, justifyContent: 'center' as any },
-  summaryCard: { padding: 14 },
-  summaryRow: { flexDirection: 'row' as any, marginTop: 6, gap: 10 },
-  feedCard: { flexDirection: 'row' as any, alignItems: 'center', justifyContent: 'space-between', padding: 14, minHeight: 44 },
-  sectionHead: { flexDirection: 'row' as any, justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 8 },
+  summaryRow: { flexDirection: 'row' as any, marginTop: 14, marginBottom: 18 },
   gridRow: { flexDirection: 'row' as any, marginHorizontal: -6, marginBottom: 12 },
 });
+
+// Memoized: switching tabs rebuilds the navigator's screen elements, which would
+// otherwise re-render every tab (including the ones you cannot see).
+export default memo(HomeScreen);

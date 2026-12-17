@@ -1,6 +1,6 @@
 import React from 'react';
 import { Text, View } from 'react-native';
-import { useTheme } from '../../theme';
+import { useTheme, readableSecondary } from '../../theme';
 import { IconChip } from './IconChip';
 
 type EmptyStateProps = {
@@ -10,28 +10,29 @@ type EmptyStateProps = {
 };
 
 export function EmptyState({ icon, title, message }: EmptyStateProps) {
-  const { colors, spacing, typography } = useTheme();
+  const theme = useTheme();
+  const { colors, spacing, typography } = theme;
   return (
     <View
       style={{
         alignItems: 'center',
         justifyContent: 'center',
-        paddingVertical: spacing.xl + 4,
-        paddingHorizontal: spacing.lg,
+        paddingVertical: spacing.xxl,
+        paddingHorizontal: spacing.xl,
       }}
-      accessibilityLabel={title}
-      accessibilityHint={message}
+      accessible
+      accessibilityLabel={`${title}. ${message}`}
     >
-      <IconChip background={colors.accentSoft} size={44}>
+      <IconChip background={colors.accentSoft} size={56}>
         {icon}
       </IconChip>
-      <Text style={[typography.h2, { color: colors.textPrimary, marginTop: spacing.md, textAlign: 'center' }]}>
+      <Text style={[typography.headline, { color: colors.textPrimary, marginTop: spacing.lg, textAlign: 'center' }]}>
         {title}
       </Text>
       <Text
         style={[
           typography.bodySmall,
-          { color: colors.textMuted, marginTop: 6, textAlign: 'center', maxWidth: 230, fontSize: 12.5 },
+          { color: readableSecondary(theme), marginTop: spacing.xs + 2, textAlign: 'center', maxWidth: 290 },
         ]}
       >
         {message}

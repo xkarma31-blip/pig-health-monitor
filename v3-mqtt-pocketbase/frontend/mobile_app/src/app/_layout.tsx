@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { Slot } from 'expo-router';
-import { View, TouchableOpacity, Text, Platform } from 'react-native';
+import { Slot, usePathname } from 'expo-router';
+import { View, TouchableOpacity, Platform } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ThemeProvider, useTheme } from '../theme';
+import { ThemeProvider, useTheme, elevation } from '../theme';
 import { WebThemeProvider } from '../theme/WebThemeContext';
 import { ToastProvider } from '../components/primitives/Toast';
 import { ErrorBoundary } from '../components/ErrorBoundary';
@@ -11,15 +11,20 @@ import { LoadingFallback } from '../components/FallbackComponent';
 import { playSound, initSounds } from '../utils/sounds';
 import { haptic, initHaptics } from '../utils/haptics';
 import AdvisorModal from '../components/AdvisorModal';
-import { PulseView } from '../components/Animated/PulseView';
+import { SparkleIcon } from '../components/primitives/Icons';
+import { AdvisorLauncherProvider } from '../components/AdvisorLauncher';
 import { useWidgetSync } from '../hooks/useWidgetSync';
 import { rootTopPadding } from '../utils/safe-area';
 
 function RootInner({ children }: { children: React.ReactNode }) {
   const [advisorVisible, setAdvisorVisible] = useState(false);
+  const [docked, setDocked] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
-  const { colors, mode } = useTheme();
+  const theme = useTheme();
+  const { colors, mode } = theme;
   const insets = useSafeAreaInsets();
+  const pathname = usePathname();
+  const onWelcome = pathname === '/welcome' || pathname === '/app/welcome';
   const topInset = rootTopPadding(insets);
 
   // Keep the native Android widget cache in sync for the app's lifetime. Must be
@@ -41,11 +46,13 @@ function RootInner({ children }: { children: React.ReactNode }) {
     initializeApp();
   }, []);
 
-  const openAdvisor = () => {
+  const openAdvisor = useCallback(() => {
     playSound('toggle');
     haptic('light');
     setAdvisorVisible(true);
-  };
+  }, []);
+
+  const launcher = useMemo(() => ({ open: openAdvisor, setDocked }), [openAdvisor]);
 
   const closeAdvisor = () => {
     playSound('tap');
@@ -65,44 +72,37 @@ function RootInner({ children }: { children: React.ReactNode }) {
     <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: topInset }}>
       <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
       {/* Full-viewport shell — no desktop phone-card wrapper (matches deployed :8094) */}
-      <View style={{ flex: 1, width: '100%' }}>
-        {children}
-      </View>
-      <PulseView
-        duration={3000}
-        minScale={0.95}
-        maxScale={1.05}
-        style={{
-          position: 'absolute',
-          bottom: 80,
-          right: 16,
-          zIndex: 999,
-        }}
+      <AdvisorLauncherProvider value={launcher}>
+        <View style={{ flex: 1, width: '100%' }}>
+          {children}
+        </View>
+      </AdvisorLauncherProvider>
+      {docked || onWelcome ? null : (
+      <View
+        pointerEvents="box-none"
+        style={{ position: 'absolute', right: 16, bottom: insets.bottom + 96, zIndex: 999 }}
       >
         <TouchableOpacity
           style={{
-            width: 56,
-            height: 56,
-            borderRadius: 28,
-            backgroundColor: colors.surface,
+            width: 52,
+            height: 52,
+            borderRadius: 26,
+            backgroundColor: colors.accent,
             alignItems: 'center',
             justifyContent: 'center',
-            shadowColor: colors.accent,
-            shadowOffset: { width: 0, height: 4 },
-            shadowOpacity: 0.6,
-            shadowRadius: 12,
-            elevation: 8,
-            borderWidth: 2,
-            borderColor: colors.accent,
+            ...elevation(theme, 3),
+            borderWidth: 0,
           }}
+          activeOpacity={0.85}
           onPress={openAdvisor}
           accessibilityLabel="Open advisor assistant"
           accessibilityHint="Opens the AI advisor chat"
           accessibilityRole="button"
         >
-          <Text style={{ fontSize: 24 }}>💬</Text>
+          <SparkleIcon size={24} color={colors.onAccent} />
         </TouchableOpacity>
-      </PulseView>
+      </View>
+      )}
       <AdvisorModal visible={advisorVisible} onClose={closeAdvisor} />
     </View>
   );

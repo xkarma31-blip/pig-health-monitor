@@ -28,41 +28,53 @@ export const spacing = {
 };
 
 export const radius = {
-  sm: 10,
-  md: 14,
-  lg: 16,
-  xl: 20,
+  sm: 12,
+  md: 16,
+  lg: 22,
+  xl: 28,
   pill: 999,
 };
 
 export const typography = {
-  h1: { fontSize: 27, fontWeight: '800' as const, letterSpacing: -0.7 },
-  h2: { fontSize: 15, fontWeight: '600' as const },
-  label: { fontSize: 11, fontWeight: '600' as const, letterSpacing: 0.3 },
-  caption: {
-    fontSize: 12.5,
-    fontWeight: '600' as const,
-    letterSpacing: 0.4,
-    textTransform: 'uppercase' as const,
-  },
-  body: { fontSize: 14, fontWeight: '400' as const },
-  bodySmall: { fontSize: 13, fontWeight: '400' as const, lineHeight: 19 },
-  stat: { fontSize: 26, fontWeight: '700' as const, letterSpacing: -0.5 },
-  title: { fontSize: 20, fontWeight: '700' as const },
+  // Large title — screen headers (iOS "Large Title").
+  h1: { fontSize: 34, fontWeight: '700' as const, letterSpacing: -0.7, lineHeight: 40 },
+  // Headline — row titles and card titles.
+  h2: { fontSize: 17, fontWeight: '600' as const, letterSpacing: -0.2 },
+  label: { fontSize: 12, fontWeight: '600' as const, letterSpacing: 0.1 },
+  // Section label: sentence case, quiet — no shouting capitals.
+  caption: { fontSize: 13, fontWeight: '600' as const, letterSpacing: 0 },
+  body: { fontSize: 15, fontWeight: '400' as const, lineHeight: 21 },
+  bodySmall: { fontSize: 14, fontWeight: '400' as const, lineHeight: 20 },
+  stat: { fontSize: 30, fontWeight: '700' as const, letterSpacing: -0.8 },
+  title: { fontSize: 22, fontWeight: '700' as const, letterSpacing: -0.4 },
+  // Extra iOS-style steps used by the redesigned screens.
+  largeTitle: { fontSize: 34, fontWeight: '700' as const, letterSpacing: -0.7, lineHeight: 40 },
+  sectionTitle: { fontSize: 22, fontWeight: '700' as const, letterSpacing: -0.4 },
+  headline: { fontSize: 17, fontWeight: '600' as const, letterSpacing: -0.2 },
+  callout: { fontSize: 16, fontWeight: '400' as const, lineHeight: 22 },
+  footnote: { fontSize: 13, fontWeight: '400' as const, lineHeight: 18 },
+  display: { fontSize: 56, fontWeight: '700' as const, letterSpacing: -1.6, lineHeight: 60 },
+  // Hero scale — the opening headline and the one big thermal number.
+  heroTitle: { fontSize: 42, fontWeight: '700' as const, letterSpacing: -1.4, lineHeight: 46 },
+  heroValue: { fontSize: 52, fontWeight: '700' as const, letterSpacing: -1.4, lineHeight: 56 },
+  heroUnit: { fontSize: 24, fontWeight: '600' as const, letterSpacing: -0.2, lineHeight: 30 },
+  // Primary button label.
+  buttonLabel: { fontSize: 18, fontWeight: '600' as const, letterSpacing: -0.1 },
   fontSize: {
-    caption: 11,
-    bodySmall: 13,
-    body: 14,
+    caption: 12,
+    bodySmall: 14,
+    body: 15,
     subhead: 15,
     headline: 17,
-    title: 20,
-    hero: 28,
+    title: 22,
+    hero: 34,
   },
 };
 
 export const fontFamilies = {
-  body: 'Inter, system-ui, sans-serif',
-  heading: 'Inter, system-ui, sans-serif',
+  // SF Pro on Apple devices (the system font), Inter as the closest match elsewhere.
+  body: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, Inter, sans-serif",
+  heading: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, Inter, sans-serif",
   mono: 'JetBrainsMono, monospace',
 };
 
@@ -87,6 +99,9 @@ export interface ThemeColors {
   watchSoft: string;
   alert: string;
   alertSoft: string;
+  /** Really dangerous — the strongest severity (deep red). */
+  critical: string;
+  criticalSoft: string;
   info: string;
   infoSoft: string;
   // Legacy aliases (mapped to design tokens)
@@ -131,12 +146,14 @@ const lightColors: ThemeColors = {
   onAccent: '#FFFFFF',
   healthy: '#2E7D4F',
   healthySoft: '#DFF3E4',
-  watch: '#A9762E',
-  watchSoft: '#F1DFC0',
-  alert: '#A14A3C',
-  alertSoft: '#F2D9D3',
-  info: '#4E6E86',
-  infoSoft: '#D9E4EA',
+  watch: '#B26B00',
+  watchSoft: '#FCE7C1',
+  alert: '#D1362B',
+  alertSoft: '#FBE3E0',
+  critical: '#B3261E',
+  criticalSoft: '#F9D2CE',
+  info: '#2B6CB0',
+  infoSoft: '#DCEBFA',
   // Legacy aliases
   background: '#F2F6F1',
   surfaceVariant: '#FFFFFF',
@@ -146,12 +163,12 @@ const lightColors: ThemeColors = {
   secondary: '#156C3A',
   tertiary: '#2E7D4F',
   error: '#A14A3C',
-  errorContainer: '#F2D9D3',
+  errorContainer: '#FBE3E0',
   success: '#2E7D4F',
   successContainer: '#DFF3E4',
   warning: '#A9762E',
   warningContainer: '#F1DFC0',
-  infoContainer: '#D9E4EA',
+  infoContainer: '#DCEBFA',
   textDisabled: '#9CA89D',
   text: '#1E2A20',
   white: '#FFFFFF',
@@ -179,12 +196,14 @@ const darkColors: ThemeColors = {
   onAccent: '#0A140E',
   healthy: '#3DDC84',
   healthySoft: '#16321F',
-  watch: '#D9A05B',
-  watchSoft: '#3D3121',
-  alert: '#D06B5A',
-  alertSoft: '#3E2721',
-  info: '#8FB4C9',
-  infoSoft: '#25333A',
+  watch: '#F5B042',
+  watchSoft: '#3F3016',
+  alert: '#FF6B5F',
+  alertSoft: '#43211D',
+  critical: '#FF5A4F',
+  criticalSoft: '#4A1512',
+  info: '#6DB3F2',
+  infoSoft: '#1D3248',
   // Legacy aliases
   background: '#121314',
   surfaceVariant: '#1D1F21',
@@ -194,12 +213,12 @@ const darkColors: ThemeColors = {
   secondary: '#34C875',
   tertiary: '#3DDC84',
   error: '#D06B5A',
-  errorContainer: '#3E2721',
+  errorContainer: '#43211D',
   success: '#3DDC84',
   successContainer: '#16321F',
   warning: '#D9A05B',
   warningContainer: '#3D3121',
-  infoContainer: '#25333A',
+  infoContainer: '#1D3248',
   textDisabled: '#8B908C',
   text: '#F2F3F1',
   white: '#FFFFFF',
@@ -224,14 +243,93 @@ export const statusColor = (colors: ThemeColors, status: Status) => {
       return { fg: colors.watch, bg: colors.watchSoft };
     case 'alert':
     case 'high':
-    case 'critical':
       return { fg: colors.alert, bg: colors.alertSoft };
+    case 'critical':
+      return { fg: colors.critical, bg: colors.criticalSoft };
     case 'info':
       return { fg: colors.info, bg: colors.infoSoft };
     default:
       return { fg: colors.textMuted, bg: colors.divider };
   }
 };
+
+// ── Depth & material helpers ───────────────────────────────────────
+// Light mode lifts cards with a soft, layered shadow; dark mode has no
+// visible shadow, so surfaces separate with a lighter fill + a hairline.
+
+/** `#RRGGBB` → `rgba(r,g,b,a)`. Falls back to the input for non-hex values. */
+export function withAlpha(hex: string, alpha: number): string {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return hex;
+  const n = parseInt(m[1], 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+}
+
+/** Blend two `#RRGGBB` colours (t = share of `b`). Used to derive AA-safe text shades from the palette. */
+export function mixHex(a: string, b: string, t: number): string {
+  const pa = /^#([0-9a-f]{6})$/i.exec(a.trim());
+  const pb = /^#([0-9a-f]{6})$/i.exec(b.trim());
+  if (!pa || !pb) return a;
+  const x = parseInt(pa[1], 16);
+  const y = parseInt(pb[1], 16);
+  const ch = (shift: number) =>
+    Math.round(((x >> shift) & 255) * (1 - t) + ((y >> shift) & 255) * t);
+  return `#${[16, 8, 0].map((sh) => ch(sh).toString(16).padStart(2, '0')).join('')}`;
+}
+
+/**
+ * Secondary text that clears WCAG AA on every surface. The palette's
+ * `textSecondary` is ~4.4:1 on white and ~4.1:1 on the page canvas in light
+ * mode; deepening it a touch toward `textPrimary` keeps the same hue.
+ */
+export function readableSecondary(theme: { colors: ThemeColors; isDark: boolean }): string {
+  const { colors, isDark } = theme;
+  return isDark ? colors.textSecondary : mixHex(colors.textSecondary, colors.textPrimary, 0.24);
+}
+
+/** Status foreground tuned for small text on its soft background. */
+export function readableStatus(theme: { colors: ThemeColors; isDark: boolean }, fg: string): string {
+  return theme.isDark ? fg : mixHex(fg, theme.colors.textPrimary, 0.3);
+}
+
+export type ElevationLevel = 0 | 1 | 2 | 3;
+
+export interface ElevationStyle {
+  shadowColor: string;
+  shadowOffset: { width: number; height: number };
+  shadowOpacity: number;
+  shadowRadius: number;
+  elevation: number;
+  borderWidth: number;
+  borderColor: string;
+}
+
+export function elevation(
+  theme: { colors: ThemeColors; isDark: boolean },
+  level: ElevationLevel = 1,
+): ElevationStyle {
+  const { colors, isDark } = theme;
+  const steps = [
+    { y: 0, r: 0, o: 0, e: 0 },
+    { y: 2, r: 10, o: 0.06, e: 1 },
+    { y: 6, r: 20, o: 0.09, e: 3 },
+    { y: 14, r: 32, o: 0.14, e: 8 },
+  ][level];
+  return {
+    shadowColor: colors.shadow,
+    shadowOffset: { width: 0, height: steps.y },
+    shadowOpacity: isDark ? 0 : steps.o,
+    shadowRadius: steps.r,
+    elevation: isDark ? 0 : steps.e,
+    borderWidth: isDark && level > 0 ? 1 : 0,
+    borderColor: colors.divider,
+  };
+}
+
+/** Translucent "glass" fill for floating bars and chips. */
+export function glassFill(theme: { colors: ThemeColors; isDark: boolean }, strength = 0.82): string {
+  return withAlpha(theme.colors.surface, theme.isDark ? Math.min(strength, 0.86) : strength);
+}
 
 // ── Theme shape ────────────────────────────────────────────────────
 export type ThemeTypography = typeof typography;
@@ -260,6 +358,8 @@ const baseMetrics: ThemeMetrics = {
 };
 
 // ── Full themes ────────────────────────────────────────────────────
+export const brand = { green: '#109648' } as const;
+
 export const lightTheme: Theme = {
   colors: lightColors,
   spacing,

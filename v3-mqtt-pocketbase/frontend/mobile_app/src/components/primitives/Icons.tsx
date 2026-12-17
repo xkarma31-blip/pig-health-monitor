@@ -248,3 +248,20 @@ export function AIIcon({ size = 20, color }: IconProps) {
     </Svg>
   );
 }
+/** Four-point sparkle — the advisor assistant. */
+export function SparkleIcon({ size = 20, color }: IconProps) {
+  const c = useIconColor(color);
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M10.5 4l1.7 4.8L17 10.5l-4.8 1.7L10.5 17l-1.7-4.8L4 10.5l4.8-1.7z"
+        fill={c}
+        stroke={c}
+        strokeWidth={1.2}
+        strokeLinejoin="round"
+      />
+      <Path d="M18 3.5v4M16 5.5h4" stroke={c} strokeWidth={1.8} strokeLinecap="round" />
+      <Path d="M18 15.5v3.5M16.25 17.25h3.5" stroke={c} strokeWidth={1.6} strokeLinecap="round" />
+    </Svg>
+  );
+}

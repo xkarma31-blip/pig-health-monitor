@@ -100,7 +100,15 @@ function pos(v: unknown): number | undefined {
   return n !== undefined && n > 0 ? n : undefined;
 }
 
-export function usePiThermal(): PiThermalSnapshot {
+export interface PiThermalOptions {
+  /** Pause polling and the age clock (e.g. while the screen is not focused). Default true. */
+  enabled?: boolean;
+  /** How often the age clock ticks, in ms. Default 1000. */
+  tickMs?: number;
+}
+
+export function usePiThermal(options: PiThermalOptions = {}): PiThermalSnapshot {
+  const { enabled = true, tickMs = 1000 } = options;
   const [frame, setFrame] = useState<PiFrameData | null>(null);
   const [frames, setFrames] = useState<PiFrameData[]>([]);
   const [frameAt, setFrameAt] = useState<number | null>(null);
@@ -150,6 +158,7 @@ export function usePiThermal(): PiThermalSnapshot {
 
   // Tier 1 — console endpoints. Polls only when a base URL resolves.
   useEffect(() => {
+    if (!enabled) return undefined;
     let alive = true;
     let frameTimer: ReturnType<typeof setInterval> | null = null;
     let slowTimer: ReturnType<typeof setInterval> | null = null;
@@ -222,7 +231,7 @@ export function usePiThermal(): PiThermalSnapshot {
       slowTimer = setInterval(() => void pollSlow(), SLOW_POLL_MS);
     })();
 
-    const tick = setInterval(() => setNow(Date.now()), 1000);
+    const tick = setInterval(() => setNow(Date.now()), tickMs);
 
     return () => {
       alive = false;
@@ -230,7 +239,7 @@ export function usePiThermal(): PiThermalSnapshot {
       if (slowTimer) clearInterval(slowTimer);
       clearInterval(tick);
     };
-  }, []);
+  }, [enabled, tickMs]);
 
   const live = frameAt !== null && now - frameAt < LIVE_WINDOW_MS;
   const pbFresh = pbStats !== null && telemetryFresh(pbStats.timestamp, now);

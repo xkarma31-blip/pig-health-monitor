@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -11,7 +11,7 @@ import {
   View,
   StyleSheet,
 } from 'react-native';
-import { useTheme, statusColor, type Status } from '../../theme';
+import { useTheme, statusColor, elevation, readableSecondary, readableStatus, type Status } from '../../theme';
 import { pbList } from '../../utils/pocketbase';
 import { subscribeAlerts } from '../../utils/pocketbase-data';
 import { pbUpdate } from '../../utils/pocketbase-update';
@@ -35,6 +35,7 @@ import {
   Skeleton,
   ThermometerIcon,
   WaveformIcon,
+  FocusFade,
 } from '../../components/primitives';
 
 // ---------------------------------------------------------------------------
@@ -48,6 +49,16 @@ type EventItem = AlertItem & {
 };
 
 type LoadState = 'loading' | 'ready' | 'error';
+
+/** Visual severity: only CRITICAL/SEVERE tokens get the full "really dangerous" treatment. */
+type Tier = 'critical' | 'alert' | 'watch' | 'info';
+function tierOf(item: { status: AlertItem['status']; severityToken: string; resolved: boolean }): Tier {
+  const token = item.severityToken.toUpperCase();
+  if (token === 'CRITICAL' || token === 'SEVERE') return 'critical';
+  if (item.status === 'alert') return 'alert';
+  if (item.status === 'watch') return 'watch';
+  return 'info';
+}
 
 type SeverityFilter = 'all' | 'CRITICAL' | 'WARNING' | 'INFO';
 type KindFilter = 'all' | 'thermal' | 'sound' | 'system';
@@ -160,8 +171,190 @@ function FilterChip({
 // Main Screen
 // ---------------------------------------------------------------------------
 
-export default function AlertsScreen() {
-  const { colors, spacing, radius, typography } = useTheme();
+type AlertCardProps = {
+  item: EventItem;
+  resolving: boolean;
+  onOpen: (raw: Record<string, unknown>) => void;
+  onResolve: (id: string) => void | Promise<void>;
+};
+
+/** One alert. Memoized: a keystroke in the search box redraws only the cards whose content changed. */
+const AlertCard = memo(function AlertCard({ item, resolving, onOpen, onResolve }: AlertCardProps) {
+  const theme = useTheme();
+  const { colors, spacing, radius, typography } = theme;
+  const glyphColor = (status: Status) => statusColor(colors, status).fg;
+  const tier = tierOf(item);
+  const live = !item.resolved;
+  const badgeStatus: Status = tier === 'critical' ? 'critical' : item.status;
+  const tone = live && tier !== 'info' ? statusColor(colors, tier === 'critical' ? 'critical' : tier === 'alert' ? 'alert' : 'watch') : null;
+  return (
+    <Pressable
+      onPress={() => onOpen(item.raw)}
+      accessibilityRole="button"
+      accessibilityLabel={`Alert: ${item.message}`}
+      accessibilityHint={
+        CCTV_ENABLED
+          ? 'Opens what happened, with the camera capture frame'
+          : 'Opens what happened'
+      }
+    >
+      <View
+        style={[
+          styles.eventCard,
+          {
+            backgroundColor: live && tier === 'critical' ? colors.criticalSoft : colors.surface,
+            borderRadius: radius.lg,
+            borderCurve: 'continuous',
+            padding: spacing.lg,
+            paddingLeft: tone ? spacing.lg + 6 : spacing.lg,
+            marginBottom: spacing.md,
+            opacity: item.resolved ? 0.78 : 1,
+            ...elevation(theme, 1),
+            ...(live && tier === 'critical' ? { borderWidth: 1.5, borderColor: colors.critical } : null),
+          },
+        ]}
+      >
+        {tone ? (
+          <View
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              left: spacing.md - 2,
+              top: spacing.lg,
+              bottom: spacing.lg,
+              width: 4,
+              borderRadius: 2,
+              backgroundColor: tone.fg,
+            }}
+          />
+        ) : null}
+        <View style={styles.eventTop}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+            <Badge
+              label={item.label}
+              status={badgeStatus}
+              icon={kindGlyph(item.kind, glyphColor(badgeStatus))}
+            />
+            {item.resolved ? (
+              <View
+                style={[
+                  styles.resolvedBadge,
+                  {
+                    backgroundColor: colors.accentSoft,
+                    borderRadius: radius.pill,
+                    marginLeft: spacing.xs,
+                  },
+                ]}
+              >
+                <CheckIcon size={10} color={colors.healthy} />
+                <Text
+                  style={{
+                    color: colors.healthy,
+                    fontSize: 12,
+                    fontWeight: '700',
+                    marginLeft: 3,
+                  }}
+                >
+                  Resolved
+                </Text>
+              </View>
+            ) : null}
+          </View>
+          {item.timestamp ? (
+            <Text
+              style={[
+                typography.bodySmall,
+                { color: readableSecondary(theme), fontSize: 16, marginLeft: spacing.xs },
+              ]}
+            >
+              {item.timestamp}
+            </Text>
+          ) : null}
+        </View>
+        <Text
+          style={[
+            typography.body,
+            {
+              color: item.resolved ? colors.textSecondary : colors.textPrimary,
+              marginTop: spacing.sm,
+              fontSize: 16,
+              lineHeight: 23,
+            },
+          ]}
+        >
+          {item.message}
+        </Text>
+        <Text
+          style={[
+            typography.bodySmall,
+            { color: readableSecondary(theme), marginTop: 6, fontSize: 16 },
+          ]}
+        >
+          {typeDisplay(item)}
+        </Text>
+        {CCTV_ENABLED && item.frame ? (
+          <Image
+            source={{ uri: item.frame }}
+            style={[
+              styles.frame,
+              { marginTop: spacing.sm, backgroundColor: colors.surfaceAlt },
+            ]}
+            resizeMode="cover"
+            accessibilityLabel="Alert capture frame"
+          />
+        ) : null}
+        {/* Resolve button */}
+        {!item.resolved ? (
+          <Pressable
+            onPress={(e) => {
+              e.stopPropagation?.();
+              void onResolve(item.id);
+            }}
+            disabled={resolving}
+            accessibilityRole="button"
+            accessibilityLabel="Acknowledge this alert"
+            accessibilityHint="Marks this alert as resolved"
+            style={[
+              styles.resolveBtn,
+              {
+                backgroundColor: colors.accentSoft,
+                borderRadius: radius.pill,
+                marginTop: spacing.md,
+                opacity: resolving ? 0.5 : 1,
+              },
+            ]}
+          >
+            {resolving ? (
+              <ActivityIndicator size="small" color={colors.accent} />
+            ) : (
+              <>
+                <CheckIcon size={14} color={colors.accent} />
+                <Text
+                  style={[
+                    typography.body,
+                    {
+                      color: colors.accent,
+                      fontSize: 16,
+                      fontWeight: '600',
+                      marginLeft: 6,
+                    },
+                  ]}
+                >
+                  Acknowledge
+                </Text>
+              </>
+            )}
+          </Pressable>
+        ) : null}
+      </View>
+    </Pressable>
+
+  );
+});
+
+function AlertsScreen() {
+  const theme = useTheme();
+  const { colors, spacing, radius, typography } = theme;
   const tier = useBreakpoint();
 
   // Core state
@@ -390,11 +583,23 @@ export default function AlertsScreen() {
     setExporting(null);
   }, []);
 
-  const glyphColor = (status: Status) => statusColor(colors, status).fg;
   const contentMax = tier === 'expanded' ? 880 : tier === 'medium' ? 720 : undefined;
   const remaining = Math.max(0, totalItems - filtered.length);
 
+  const severityChips = useMemo(() => {
+    const open = events.filter((e) => !e.resolved);
+    const crit = open.filter((e) => e.status === 'alert').length;
+    const warn = open.filter((e) => e.status === 'watch').length;
+    const info = open.filter((e) => e.status === 'info').length;
+    return [
+      { key: 'crit', label: 'critical', count: crit, status: 'critical' as Status },
+      { key: 'warn', label: 'warning', count: warn, status: 'watch' as Status },
+      { key: 'info', label: 'info', count: info, status: 'info' as Status },
+    ].filter((c) => c.count > 0);
+  }, [events]);
+
   return (
+    <FocusFade>
     <View
       style={[
         styles.screen,
@@ -487,6 +692,35 @@ export default function AlertsScreen() {
             >
               Enable notifications
             </ActionButton>
+          </View>
+        ) : null}
+
+        {/* Severity summary — what is still open, strongest first */}
+        {state === 'ready' && severityChips.length > 0 ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: spacing.lg, rowGap: spacing.sm, columnGap: spacing.sm }}>
+            {severityChips.map((chip) => {
+              const tone = statusColor(colors, chip.status);
+              return (
+                <View
+                  key={chip.key}
+                  accessible
+                  accessibilityLabel={`${chip.count} open ${chip.label}`}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    backgroundColor: tone.bg,
+                    borderRadius: radius.pill,
+                    paddingVertical: spacing.sm - 1,
+                    paddingHorizontal: spacing.md + 2,
+                  }}
+                >
+                  <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: tone.fg, marginRight: spacing.sm }} />
+                  <Text style={[typography.body, { color: readableStatus(theme, tone.fg), fontWeight: '700' }]}>
+                    {chip.count} {chip.label}
+                  </Text>
+                </View>
+              );
+            })}
           </View>
         ) : null}
 
@@ -667,10 +901,10 @@ export default function AlertsScreen() {
             style={[
               typography.bodySmall,
               {
-                color: colors.textMuted,
+                color: readableSecondary(theme),
                 fontSize: 16,
                 marginTop: spacing.sm,
-                marginBottom: spacing.sm,
+                marginBottom: spacing.md,
               },
             ]}
           >
@@ -715,147 +949,19 @@ export default function AlertsScreen() {
           <FlatList
             data={filtered}
             keyExtractor={(item) => item.id}
+            initialNumToRender={6}
+            maxToRenderPerBatch={8}
+            windowSize={7}
+            removeClippedSubviews={Platform.OS === 'android'}
             showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ paddingBottom: spacing.xxl + 60 }}
+            contentContainerStyle={{ paddingBottom: spacing.xxl * 2 + 66 }}
             renderItem={({ item }) => (
-              <Pressable
-                onPress={() => setDetail(item.raw)}
-                accessibilityRole="button"
-                accessibilityLabel={`Alert: ${item.message}`}
-                accessibilityHint={CCTV_ENABLED ? 'Opens what happened, with the camera capture frame' : 'Opens what happened'}
-              >
-                <View
-                  style={[
-                    styles.eventCard,
-                    {
-                      backgroundColor: colors.surface,
-                      borderRadius: radius.md,
-                      padding: spacing.md,
-                      marginBottom: spacing.sm,
-                      opacity: item.resolved ? 0.75 : 1,
-                    },
-                  ]}
-                >
-                  <View style={styles.eventTop}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-                      <Badge
-                        label={item.label}
-                        status={item.status}
-                        icon={kindGlyph(item.kind, glyphColor(item.status))}
-                      />
-                      {item.resolved ? (
-                        <View
-                          style={[
-                            styles.resolvedBadge,
-                            {
-                              backgroundColor: colors.accentSoft,
-                              borderRadius: radius.pill,
-                              marginLeft: spacing.xs,
-                            },
-                          ]}
-                        >
-                          <CheckIcon size={10} color={colors.healthy} />
-                          <Text
-                            style={{
-                              color: colors.healthy,
-                              fontSize: 12,
-                              fontWeight: '700',
-                              marginLeft: 3,
-                            }}
-                          >
-                            Resolved
-                          </Text>
-                        </View>
-                      ) : null}
-                    </View>
-                    {item.timestamp ? (
-                      <Text
-                        style={[
-                          typography.bodySmall,
-                          { color: colors.textMuted, fontSize: 16, marginLeft: spacing.xs },
-                        ]}
-                      >
-                        {item.timestamp}
-                      </Text>
-                    ) : null}
-                  </View>
-                  <Text
-                    style={[
-                      typography.body,
-                      {
-                        color: item.resolved ? colors.textSecondary : colors.textPrimary,
-                        marginTop: spacing.sm,
-                        fontSize: 16,
-                        lineHeight: 23,
-                      },
-                    ]}
-                  >
-                    {item.message}
-                  </Text>
-                  <Text
-                    style={[
-                      typography.bodySmall,
-                      { color: colors.textSecondary, marginTop: 6, fontSize: 16 },
-                    ]}
-                  >
-                    {typeDisplay(item)}
-                  </Text>
-                  {CCTV_ENABLED && item.frame ? (
-                    <Image
-                      source={{ uri: item.frame }}
-                      style={[
-                        styles.frame,
-                        { marginTop: spacing.sm, backgroundColor: colors.surfaceAlt },
-                      ]}
-                      resizeMode="cover"
-                      accessibilityLabel="Alert capture frame"
-                    />
-                  ) : null}
-                  {/* Resolve button */}
-                  {!item.resolved ? (
-                    <Pressable
-                      onPress={(e) => {
-                        e.stopPropagation?.();
-                        void handleResolve(item.id);
-                      }}
-                      disabled={resolving === item.id}
-                      accessibilityRole="button"
-                      accessibilityLabel="Acknowledge this alert"
-                      accessibilityHint="Marks this alert as resolved"
-                      style={[
-                        styles.resolveBtn,
-                        {
-                          backgroundColor: colors.accentSoft,
-                          borderRadius: radius.sm,
-                          marginTop: spacing.sm,
-                          opacity: resolving === item.id ? 0.5 : 1,
-                        },
-                      ]}
-                    >
-                      {resolving === item.id ? (
-                        <ActivityIndicator size="small" color={colors.accent} />
-                      ) : (
-                        <>
-                          <CheckIcon size={14} color={colors.accent} />
-                          <Text
-                            style={[
-                              typography.body,
-                              {
-                                color: colors.accent,
-                                fontSize: 16,
-                                fontWeight: '600',
-                                marginLeft: 6,
-                              },
-                            ]}
-                          >
-                            Acknowledge
-                          </Text>
-                        </>
-                      )}
-                    </Pressable>
-                  ) : null}
-                </View>
-              </Pressable>
+              <AlertCard
+                item={item}
+                resolving={resolving === item.id}
+                onOpen={setDetail}
+                onResolve={handleResolve}
+              />
             )}
             ListFooterComponent={
               remaining > 0 ? (
@@ -897,6 +1003,7 @@ export default function AlertsScreen() {
         onClose={() => setDetail(null)}
       />
     </View>
+    </FocusFade>
   );
 }
 
@@ -950,7 +1057,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
     alignSelf: 'flex-start',
   },
-  frame: { width: '100%', height: 180, borderRadius: 10 },
+  frame: { width: '100%', height: 180, borderRadius: 14, borderCurve: 'continuous' },
   loadMoreBtn: {
     paddingVertical: 14,
     alignItems: 'center',
@@ -958,3 +1065,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
 });
+
+// Memoized: switching tabs rebuilds the navigator's screen elements, which would
+// otherwise re-render every tab (including the ones you cannot see).
+export default memo(AlertsScreen);

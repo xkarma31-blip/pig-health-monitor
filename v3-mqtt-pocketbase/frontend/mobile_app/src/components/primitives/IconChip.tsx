@@ -1,6 +1,5 @@
 import React, { ReactNode } from 'react';
 import { View } from 'react-native';
-import { useTheme } from '../../theme';
 
 type IconChipProps = {
   background: string;
@@ -8,14 +7,15 @@ type IconChipProps = {
   children: ReactNode;
 };
 
-export function IconChip({ background, size = 34, children }: IconChipProps) {
-  const { radius } = useTheme();
+/** Squircle icon tile (continuous corners, ~30% radius) like an app icon. */
+export function IconChip({ background, size = 38, children }: IconChipProps) {
   return (
     <View
       style={{
         width: size,
         height: size,
-        borderRadius: size >= 40 ? radius.md : radius.sm,
+        borderRadius: Math.round(size * 0.3),
+        borderCurve: 'continuous',
         backgroundColor: background,
         alignItems: 'center',
         justifyContent: 'center',
