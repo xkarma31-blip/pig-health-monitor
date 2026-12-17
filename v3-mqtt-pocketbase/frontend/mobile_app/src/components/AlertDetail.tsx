@@ -16,6 +16,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Image, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { useTheme } from '../theme';
 import { pbList } from '../utils/pocketbase';
+import { CCTV_ENABLED } from '../utils/feature-flags';
 import { ThermalLiveView } from './ThermalLiveView';
 
 /**
@@ -225,37 +226,42 @@ export function AlertDetail({ alert, visible, onClose }: AlertDetailProps) {
               </Text>
             </View>
 
-            {/* Capture frame */}
-            <Text style={[typography.bodySmall, { color: colors.textSecondary, fontSize: 16, marginBottom: 6 }]}>
-              CAPTURE FRAME
-            </Text>
-            {frame ? (
-              <Image
-                source={{ uri: frame }}
-                style={{
-                  width: '100%',
-                  height: 220,
-                  borderRadius: radius.md,
-                  backgroundColor: colors.surfaceAlt,
-                }}
-                resizeMode="cover"
-                accessibilityLabel="Camera capture frame at the time of the alert"
-              />
-            ) : (
-              <View
-                style={{
-                  padding: spacing.md,
-                  borderRadius: radius.md,
-                  borderWidth: 1,
-                  borderColor: colors.divider,
-                  backgroundColor: colors.surface,
-                }}
-              >
-                <Text style={[typography.bodySmall, { color: colors.textMuted, fontSize: 16 }]}>
-                  No camera frame was captured for this alert.
+            {/* Capture frame — a Tapo CCTV snapshot; hidden in the
+                defense edition (EXPO_PUBLIC_ENABLE_CCTV=0). */}
+            {CCTV_ENABLED ? (
+              <>
+                <Text style={[typography.bodySmall, { color: colors.textSecondary, fontSize: 16, marginBottom: 6 }]}>
+                  CAPTURE FRAME
                 </Text>
-              </View>
-            )}
+                {frame ? (
+                  <Image
+                    source={{ uri: frame }}
+                    style={{
+                      width: '100%',
+                      height: 220,
+                      borderRadius: radius.md,
+                      backgroundColor: colors.surfaceAlt,
+                    }}
+                    resizeMode="cover"
+                    accessibilityLabel="Camera capture frame at the time of the alert"
+                  />
+                ) : (
+                  <View
+                    style={{
+                      padding: spacing.md,
+                      borderRadius: radius.md,
+                      borderWidth: 1,
+                      borderColor: colors.divider,
+                      backgroundColor: colors.surface,
+                    }}
+                  >
+                    <Text style={[typography.bodySmall, { color: colors.textMuted, fontSize: 16 }]}>
+                      No camera frame was captured for this alert.
+                    </Text>
+                  </View>
+                )}
+              </>
+            ) : null}
 
             {/* The saved measurement that actually caused this alert */}
             {hasEvidence ? (
@@ -302,7 +308,9 @@ export function AlertDetail({ alert, visible, onClose }: AlertDetailProps) {
               </View>
             ) : (
               <Text style={[typography.bodySmall, { color: colors.textMuted, fontSize: 16, marginTop: spacing.md }]}>
-                No pinned measurement was stored with this alert. The camera frame above is context only.
+                {CCTV_ENABLED
+                  ? 'No pinned measurement was stored with this alert. The camera frame above is context only.'
+                  : 'No pinned measurement was stored with this alert.'}
               </Text>
             )}
 

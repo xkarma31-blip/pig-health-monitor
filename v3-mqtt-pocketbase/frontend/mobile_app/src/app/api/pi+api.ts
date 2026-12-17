@@ -9,6 +9,10 @@ const ALLOWED_ENDPOINTS = new Set([
   'esp/record', 'camera-audio', 'esp/stream', 'cough/api/status',
 ]);
 
+// Defense edition (EXPO_PUBLIC_ENABLE_CCTV=0): the CCTV endpoints stay out of
+// the allowlist so the proxy refuses them outright instead of leaking frames.
+const CCTV_ENABLED = process.env.EXPO_PUBLIC_ENABLE_CCTV !== '0';
+
 // A HEAD must never start a real capture (the Pi allows one at a time).
 const CAPTURE_ENDPOINTS = new Set(['esp/record', 'camera-audio', 'esp/stream']);
 
@@ -38,6 +42,9 @@ async function handle(request: Request): Promise<Response> {
     'data'
   ).toLowerCase();
   if (!ALLOWED_ENDPOINTS.has(endpoint)) return json({ error: 'unsupported pi endpoint' }, 400);
+  if (!CCTV_ENABLED && (endpoint === 'cctv' || endpoint === 'camera-audio')) {
+    return json({ error: 'unsupported pi endpoint' }, 400);
+  }
 
   if (request.method === 'HEAD' && CAPTURE_ENDPOINTS.has(endpoint)) {
     return json({ error: 'this endpoint requires GET' }, 405, { Allow: 'GET, OPTIONS' });

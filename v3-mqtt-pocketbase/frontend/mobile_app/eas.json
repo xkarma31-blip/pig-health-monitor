@@ -14,6 +14,17 @@
         "EXPO_PUBLIC_API_URL": "http://192.168.69.1:80"
       }
     },
+    "preview-nocctv": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_POCKETBASE_URL": "http://192.168.69.1:8090",
+        "EXPO_PUBLIC_API_URL": "http://192.168.69.1:80",
+        "EXPO_PUBLIC_ENABLE_CCTV": "0"
+      }
+    },
     "development": {
       "developmentClient": true,
       "distribution": "internal",

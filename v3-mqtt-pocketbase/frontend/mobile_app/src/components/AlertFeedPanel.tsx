@@ -14,6 +14,7 @@ import { subscribeAlerts } from '../utils/pocketbase-data';
 import { telemetryTime } from '../utils/telemetry-time';
 import { mapAlert, typeDisplay, type AlertItem, type AlertKind } from '../utils/alert-record';
 import { AlertDetail } from './AlertDetail';
+import { CCTV_ENABLED } from '../utils/feature-flags';
 import {
   AlertIcon,
   Badge,
@@ -140,7 +141,7 @@ export function AlertFeedPanel() {
             onPress={() => setDetail(item.raw)}
             accessibilityRole="button"
             accessibilityLabel={`Alert: ${item.message}`}
-            accessibilityHint="Opens what happened, with the camera capture frame"
+            accessibilityHint={CCTV_ENABLED ? 'Opens what happened, with the camera capture frame' : 'Opens what happened'}
           >
             <View
               style={[

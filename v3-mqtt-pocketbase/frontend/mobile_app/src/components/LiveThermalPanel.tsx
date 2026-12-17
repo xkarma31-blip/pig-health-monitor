@@ -12,6 +12,7 @@ import { fetchPiAudioChunk, fetchPiCameraAudio, piEspStreamUrl } from '../utils/
 import { piClock, pickAligned } from '../utils/pi-clock';
 import { explainThermalFrameError, screeningLabel, thermalSubtitle } from '../utils/thermal-diagnostics';
 import { audioHint, cctvStatus, resolveCctvMode, type CctvMode } from '../utils/cctv-control';
+import { CCTV_ENABLED } from '../utils/feature-flags';
 import { isPcmStreamSupported, startPcmStream, type PcmStreamState } from '../utils/pcm-stream';
 import { usePiNow } from '../hooks/usePiNow';
 import CoughClassifierCard from './CoughClassifierCard';
@@ -758,7 +759,8 @@ export function LiveThermalPanel({ pi }: { pi: PiThermalSnapshot }) {
 
   const ambient = pi.ambient;
   const esp = pi.esp;
-  const cctv = usePiCctv(cctvMode === 'off' ? null : pi.base);
+  // Defense edition (EXPO_PUBLIC_ENABLE_CCTV=0): never poll the camera.
+  const cctv = usePiCctv(CCTV_ENABLED && cctvMode !== 'off' ? pi.base : null);
   const cctvState = cctvStatus({ mode: cctvMode, live: cctv.live, base: pi.base });
   // The camera frame that belongs to the shared delay, so CCTV shows the same
   // moment as the thermal frame and the audio. Falls back to the newest frame
@@ -935,7 +937,7 @@ export function LiveThermalPanel({ pi }: { pi: PiThermalSnapshot }) {
     </View>
   ) : null;
 
-  const cctvBlock = (
+  const cctvBlock = !CCTV_ENABLED ? null : (
     <View style={{ paddingHorizontal: spacing.lg, marginTop: spacing.xl }}>
       <Text style={[typography.caption, { color: colors.textMuted, marginBottom: spacing.sm }]}>
         CCTV — TAPO CAMERA
@@ -1021,13 +1023,17 @@ export function LiveThermalPanel({ pi }: { pi: PiThermalSnapshot }) {
         ]}
       >
         <BarnMicToggle base={pi.base} healthy={!!esp && esp.socket && !esp.stale} />
-        <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: colors.divider, marginVertical: spacing.md }} />
-        <CameraSoundToggle
-          base={pi.base}
-          cameraLive={cctv.live}
-          audioEnabled={cctvState.audioAvailable}
-          audioHintText={audioHint(cctvState)}
-        />
+        {CCTV_ENABLED ? (
+          <>
+            <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: colors.divider, marginVertical: spacing.md }} />
+            <CameraSoundToggle
+              base={pi.base}
+              cameraLive={cctv.live}
+              audioEnabled={cctvState.audioAvailable}
+              audioHintText={audioHint(cctvState)}
+            />
+          </>
+        ) : null}
       </View>
     </View>
   );

@@ -21,6 +21,7 @@ import { telemetryTime } from '../../utils/telemetry-time';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { mapAlert, typeDisplay, type AlertItem, type AlertKind } from '../../utils/alert-record';
 import { AlertDetail } from '../../components/AlertDetail';
+import { CCTV_ENABLED } from '../../utils/feature-flags';
 import { exportAlertsCsv, generateSummaryReport, shareData } from '../../utils/data-export';
 import {
   ActionButton,
@@ -721,7 +722,7 @@ export default function AlertsScreen() {
                 onPress={() => setDetail(item.raw)}
                 accessibilityRole="button"
                 accessibilityLabel={`Alert: ${item.message}`}
-                accessibilityHint="Opens what happened, with the camera capture frame"
+                accessibilityHint={CCTV_ENABLED ? 'Opens what happened, with the camera capture frame' : 'Opens what happened'}
               >
                 <View
                   style={[
@@ -799,7 +800,7 @@ export default function AlertsScreen() {
                   >
                     {typeDisplay(item)}
                   </Text>
-                  {item.frame ? (
+                  {CCTV_ENABLED && item.frame ? (
                     <Image
                       source={{ uri: item.frame }}
                       style={[
