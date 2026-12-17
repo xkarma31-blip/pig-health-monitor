@@ -29,9 +29,14 @@ window.PIGPULSE_CONFIG = {
   /** Deep link scheme for native Expo build — app.json scheme is `pighealth` */
   appDeepLink: 'pighealth://',
 
-  /** APK distributed via EAS builds (see mobile_app/eas.json). Update on each preview build. */
-  apkUrl: 'https://expo.dev/artifacts/eas/XK22wrTQu00LC4uRrUXqxm3dsTjx_zUoa4Y95v26LyA.apk',
-  apkBuildCommand: 'cd mobile_app && npx eas build --platform android --profile preview',
+  /**
+   * APK distributed via EAS builds (see mobile_app/eas.json).
+   * Points to the defense edition (no CCTV); archived full edition lives at
+   * https://expo.dev/artifacts/eas/4GMkDkXljo_M9oA8tb-1SqEno7MwhqPyl0Umkaqz-OE.apk
+   * alongside web https://pigpulse--6fs1ss97z2.expo.app.
+   */
+  apkUrl: 'https://expo.dev/artifacts/eas/ssv5fySUAyudeXB8HbRN3kVGvIzhdmGpCaU63T9I7s8.apk',
+  apkBuildCommand: 'cd mobile_app && npx eas build --platform android --profile preview-nocctv',
 
   /** Backend (Firebase retired 2026-09-07; PocketBase is the only DB). */
   backend: {
