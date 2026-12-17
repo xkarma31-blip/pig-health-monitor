@@ -1,0 +1,277 @@
+CHAPTER 4
+RESULTS AND DISCUSSION
+
+Capstone title (from the actual Google Docs manuscript):
+PigPulse: Sound and Fever with Raspberry Pi-Based Machine Learning for Open-Air Swine Farming
+
+Approval-sheet thesis title:
+Multimodal TinyML-Based Sound and Fever Detection Safeguard for Open-Air Swine Farming
+
+Authors of the manuscript: Bejoc, Rainier R.; Capuno, Kharl Angelo A.; Gomez, AG M.
+Adviser: Chona R. Dagatan, MSME, MEng'gEd-CPE
+Prepared: 15 December 2026
+
+This chapter uses SMART-WATT only as a structure/figure-layout guide. No PigPulse value is taken from it. Local source tags: [MEASURED] from Pi/PocketBase exports, [CODE] from project source, [TOOL] from model evaluation files, [DOC] from the collaborative manuscript, [WEB] from cited online research. Values not measured are written NOT MEASURED and are never filled with assumptions.
+
+====================================================================
+4.0 CHAPTER ORGANIZATION AND DEFENSIBILITY POSITION
+
+The manuscript's Chapter 3 defines the evaluation indicators: cough detection, pen-level fever screening, thermal reading accuracy, identification of coughs among other pen sounds, false detections, notification latency, monitoring reliability, and practical applicability [DOC]. The same chapter defines the deployment schedule: Pilot Farm A Nov 21-28 2026; actual evaluation Farm A Nov 30-Dec 5 2026; Farm B Dec 7-14 2026; Farm C Dec 14-21 2026 [DOC].
+
+This chapter separates the two weeks that have complete exported data:
+  Week 1: Nov 23-29 2026 (pilot/deployment evidence window)
+  Week 2: Nov 30-Dec 6 2026 (actual evaluation Farm A evidence window)
+Farm B and Farm C are NOT MEASURED because the Pi became unreachable after Dec 7 00:48; the few Dec 7 rows are not treated as a successful deployment.
+
+Defensibility position:
+  - We claim what the exported counters, frames and alert rows prove.
+  - We do not claim clinical fever detection, thermal accuracy against a reference thermometer, field cough accuracy, app-receipt latency, or farmer usability because those measurements were not collected.
+  - We explicitly show the failed/incorrect old thermal verdicts rather than hiding them; this is a strength of the evidence, not a weakness.
+
+====================================================================
+4.1 DATA SOURCES AND METHODS
+
+TABLE 4.1 Evidence sources
+Source | Path/location | Use | Tag
+PocketBase telemetry | Pi :8090, collection telemetry, deviceId pi-thermal-01 | thermal rows, ambient, verdict | [MEASURED]
+PocketBase alerts | Pi :8090, collection alerts | alert count, type, severity, message | [MEASURED]
+Raw thermal frames | Pi thermal-pi/data/frames/YYYYMMDD/HHMMSS.csv.gz | 24x32 frame replay and occupancy segmentation | [MEASURED]
+Alert readable export | ~/Documents/PigPulse_Alert_Effectiveness/ALERT_LOG_READABLE.txt | parsed p, threshold, source time, WAV clip | [MEASURED]
+Cough model artifacts | backend/cough/evaluation.json, head.json, features5s npz | held-out metrics, ROC/PR, threshold sweep | [TOOL]
+Event/environment logs | vitals.jsonl, soak.db, frame index, reboot log | uptime, outages, environment | [MEASURED]
+Collaborative manuscript | Google Docs ID 1O4cdJIxSSHiuQ2wR1933QLP1adIKRK8vt24vbB3LC9M | title, objectives, deployment plan, formulas | [DOC]
+SMART-WATT thesis | supplied PDF | chapter/figure layout only | [DOC]
+
+Data quality rule: telemetry rows with centre outside 20-60 C or ambient outside 15-50 C were excluded as corrupt. Week 1 retained 43,678 of 43,680 rows; Week 2 retained 40,627 of 40,628 rows [MEASURED].
+
+Formulas used exactly as the manuscript defines [DOC]:
+  Accuracy=(TP+TN)/(TP+TN+FP+FN)
+  Precision=TP/(TP+FP)
+  Recall=TP/(TP+FN)
+  F1=2(Precision x Recall)/(Precision+Recall)
+  MAE=(1/n) sum |reference - MLX|
+  RMSE=sqrt((1/n) sum (reference - MLX)^2)
+  Latency = t_notification - t_event
+  Uptime% = [(T-D)/T] x 100
+
+Statistical additions used for defense:
+  Wilson 95% CI for proportions.
+  Bootstrap 95% CI from 2,000 resamples for means/probabilities.
+  Wilcoxon signed-rank for paired edge-vs-interior temperature comparison.
+  Chi-square and odds ratio for old verdict vs occupancy.
+  McNemar test for paired old-vs-corrected fever flags.
+  Mann-Whitney U for cross-week cough-probability comparison.
+  ROC and precision-recall curves computed from saved model features.
+
+====================================================================
+4.2 WEEK 1 — NOV 23-29 2026
+
+4.2.1 Deployment and data volume
+
+Scheduled window: 168 h. Telemetry uptime: 123.32 h (73.4%; Wilson 95% CI 72.5-74.3). Telemetry rows: 43,680, with 43,678 plausible. Total measured gaps: 44.68 h across 9 gaps. Longest gaps: 22.70 h (Nov 27 13:42 -> Nov 28 12:24), 16.24 h, 3.81 h and 1.55 h [MEASURED].
+
+TABLE 4.2 Week 1 measured summary
+Indicator | Value | Evidence
+Window | 168 h | export window
+Telemetry uptime | 123.32 h (73.4%) | telemetry gaps >60 min
+Mean surface centre | 35.90 C | [MEASURED]
+Bootstrap 95% CI of mean | 35.87-35.92 C | 2,000 resamples
+Median centre / IQR | 35.78 C / 34.67-36.73 C | [MEASURED]
+Mean ambient | 28.41 C (CI 28.37-28.45) | [MEASURED]
+Mean elevation above ambient | 7.49 C (CI 7.46-7.52) | computed
+Old pipeline verdicts | NORMAL 25,101; SUSPECT 8,542; FEVER 7,426; HYPERTHERMIA 2,607; WARMUP 2 | [MEASURED]
+Animal-only corrected verdicts | NORMAL 4,223; SUSPECT 79; EMPTY_PEN 805; FEVER 25; HYPERTHERMIA 1 | [analysis]
+Cough alerts | 1,118; mean p 0.4019; p95 0.7701 | [MEASURED]
+Bridge latency | median 1,965.5 ms; p95 2,483.1 ms | parsed alert messages
+
+====================================================================
+4.2.2 Interpretation
+
+Week 1 demonstrates that the prototype could collect continuous multimodal data in a real open-air setting for most of the scheduled window. The system also produced traceable cough alerts with WAV clip references. However, the high old fever/hyperthermia counts are not evidence of animal fever: after animal-only segmentation, 25 FEVER and 1 HYPERTHERMIA frame remained as unverified screening signals. The most plausible mechanism is pen-border/background heat being treated as the frame maximum. The long Nov 27-28 outage is a genuine reliability limitation, not a hidden artifact.
+
+====================================================================
+4.2.3 Panel-defense answers for Week 1
+
+Question: Was the device actually in the pen and running?
+Answer: Yes for 73.4% of the window; thermal telemetry rows, raw frames and alert rows are the evidence [MEASURED].
+Question: Did it detect coughs?
+Answer: It generated 1,118 automated cough alerts with p values and clip names; field accuracy is NOT MEASURED because no observer-labelled field windows exist [MEASURED automated + NOT MEASURED].
+Question: Did it detect fever?
+Answer: No verified fever. Most old labels were background artifacts; animal-only correction left 25 FEVER and 1 HYPERTHERMIA unverified screening signals for Week 1, and no reference thermometer was used [MEASURED + NOT MEASURED].
+Question: Is it reliable?
+Answer: It self-recovered after outages, but 44.68 h of missing time remains a real limitation [MEASURED].
+
+====================================================================
+4.3 WEEK 2 — NOV 30-DEC 6 2026
+
+4.3.1 Deployment and data volume
+
+Scheduled window: 168 h. Telemetry uptime: 114.50 h (68.2%; Wilson 95% CI 67.2-69.1). Telemetry rows: 40,628, with 40,627 plausible. Total gaps: 53.50 h; dominant gap 51.02 h after Dec 4 20:58. Raw frames: 6,757; EMPTY_PEN 637 (9.4%; Wilson 95% CI 8.8-10.1) [MEASURED].
+
+TABLE 4.3 Week 2 measured summary
+Indicator | Value | Evidence
+Window | 168 h | export window
+Telemetry uptime | 114.50 h (68.2%) | telemetry gaps >60 min
+Mean surface centre | 38.12 C | [MEASURED]
+Bootstrap 95% CI of mean | 38.10-38.13 C | 2,000 resamples
+Median centre / IQR | 38.24 C / 37.37-38.96 C | [MEASURED]
+Mean ambient | 28.37 C (CI 28.35-28.38) | [MEASURED]
+Mean elevation above ambient | 9.75 C (CI 9.73-9.77) | computed
+Old pipeline verdicts | NORMAL 24,001; SUSPECT 7,814; FEVER 7,780; HYPERTHERMIA 1,031; WARMUP 1 | [MEASURED]
+Animal-only corrected verdicts | NORMAL 4,152; SUSPECT 1,960; EMPTY_PEN 637; FEVER 8; HYPERTHERMIA 0 | [analysis]
+Cough alerts | 1,545; mean p 0.4043; p95 0.7878 | [MEASURED]
+Bridge latency | median 2,000 ms; p95 2,815.8 ms | parsed alert messages
+
+====================================================================
+4.3.2 Interpretation
+
+Week 2 was thermally steadier than Week 1: centre standard deviation 1.50 C versus 2.69 C, and ambient was more stable. The higher mean centre (38.12 C vs 35.90 C) and elevation (9.75 C vs 7.49 C) indicate more consistent animal occupancy of the field of view, not verified fever. Eight animal-only FEVER frames remain after correction, but without a reference thermometer or clinical ground truth they are screening signals only. The 51.02 h outage dominates the availability result.
+
+====================================================================
+4.3.3 Panel-defense answers for Week 2
+
+Question: Was the device running in the pen?
+Answer: Yes for 68.2% of the scheduled window; the dominant gap occurred after Dec 4 20:58 [MEASURED].
+Question: Did it detect coughs?
+Answer: 1,545 automated alerts; 98.1% of matched frames in the full archive had animals present [MEASURED automated].
+Question: Did it detect fever?
+Answer: Eight animal-only FEVER frames remain, but they are unverified screening signals; no thermometer or clinician confirmation exists [MEASURED + NOT MEASURED].
+Question: Is it reliable?
+Answer: Lower availability than Week 1; self-recovery occurred, but the long outage is a limitation [MEASURED].
+
+====================================================================
+4.4 CROSS-WEEK COMPARISON
+
+TABLE 4.4 Cross-week comparison
+Metric | Week 1 | Week 2 | Interpretation
+Uptime | 123.32 h (73.4%) | 114.50 h (68.2%) | Week 2 less available; outage-driven
+Telemetry rows | 43,680 | 40,628 | similar collection volume
+Mean centre | 35.90 C | 38.12 C | Week 2 warmer field/animal occupancy
+Mean ambient | 28.41 C | 28.37 C | nearly identical ambient
+Mean elevation | 7.49 C | 9.75 C | greater animal-animal/background contrast in W2
+Empty-pen frames | 15.7% | 9.4% | more consistent pen occupancy in W2
+Cough alerts | 1,118 | 1,545 | more alerts in W2
+Mean cough p | 0.4019 | 0.4043 | no meaningful change
+Corrected FEVER/HYPER | 25 / 1 | 8 / 0 | no verified fever pattern
+Longest gap | 22.70 h | 51.02 h | reliability weakness
+
+The Mann-Whitney test found no significant difference in the cough-probability distribution between weeks (p=0.96). That result does not mean alert volume was unchanged: alerts rose from 9.07 per uptime-hour (95% Poisson CI 8.54-9.61) in Week 1 to 13.49 per uptime-hour (12.82-14.18) in Week 2, a 48.7% increase. The weeks should therefore be compared on availability, occupancy, alert rate and thermal context, not on a changed classification threshold.
+
+====================================================================
+4.5 COUGH CLASSIFICATION PERFORMANCE
+
+Model: frozen PANNs Cnn14_16k embeddings (2,048-d) plus logistic-regression head; 5-second windows; log-mel front end; threshold tau; cooldown D=60 s [CODE/DOC]. Training data: aSwine 154 files, 10,979 one-second intervals; file-level 80/20 split; 31 held-out files never used in training [TOOL].
+
+TABLE 4.5 aSwine held-out metrics with bootstrap 95% CI
+Head/threshold | TP | FP | FN | TN | Accuracy | Precision | Recall | F1 | FPR
+Committed 0.2061 | 101 | 145 | 102 | 1,920 | 0.8911 (0.8774-0.9043) | 0.4106 | 0.4975 | 0.4499 (0.3926-0.5071) | 0.0702
+Rebuilt 0.304 | 67 | 40 | 136 | 2,025 | 0.9224 (0.9118-0.9330) | 0.6262 | 0.3300 | 0.4323 (0.3617-0.4985) | 0.0194
+
+ROC AUC committed head: aSwine 0.8079; MAP-DA 0.8504. PR AUC: aSwine 0.3957; MAP-DA 0.3747. Rebuilt head ROC AUC: aSwine 0.8271; MAP-DA 0.8102 [TOOL].
+
+MAP-DA cross-species: TP 0, FN 266 at committed threshold; TP 4, FN 262 at rebuilt threshold; recall near zero. Accuracy 0.915 is vacuous because almost no positives are predicted.
+
+====================================================================
+4.6 THERMAL SCREENING VALIDITY AND OCCUPANCY CORRECTION
+
+The paper specifies a rule-based thermal algorithm: 32x24 MLX90640 frame, emissivity 0.95 applied once in the driver, rolling 30-frame median baseline, 10-frame warm-up, deviation and suspect/fever conditions [CODE/DOC]. No thermal ML is used.
+
+Occupancy method [CODE/analysis]: exclude border rows 0-2 and 21-23, columns 0-2 and 28-31; background = interior median; threshold = max(SHT45 ambient + 2 C, interior median + 2 C); 4-connected components with area >=6 pixels = animal blobs; EMPTY_PEN when none; verdict from animal peak only (>=41 HYPERTHERMIA, >=40 FEVER, >=38.5 SUSPECT, else NORMAL). The module was checked for reproducibility against the independently computed `frame_features_corrected.csv` on 11,902 frames with 0 count mismatches and 0 verdict mismatches. This is a reproducibility check, not ground-truth validation [CODE].
+
+TABLE 4.6 Empty-pen rate by old verdict, Wilson 95% CI
+Old verdict | n | empty | empty % | 95% CI | mean edge max | mean interior max
+HYPERTHERMIA | 503 | 414 | 82.3% | 78.7-85.4 | 42.16 C | 38.97 C
+FEVER | 2,304 | 432 | 18.8% | 17.2-20.4 | 37.33 C | 37.34 C
+SUSPECT | 2,144 | 50 | 2.3% | 1.8-3.1 | 36.07 C | 37.24 C
+NORMAL | 6,951 | 549 | 7.9% | 7.3-8.6 | 36.02 C | 36.98 C
+
+Statistical tests:
+  Wilcoxon signed-rank, edge max vs interior max in HYPERTHERMIA frames: p=1.62e-83; median edge-minus-interior difference 3.17 C (bootstrap CI 3.10-3.32).
+  Chi-square old HYPERTHERMIA vs occupancy: chi2=2417.13, p<0.001.
+  Odds ratio for empty pen in HYPERTHERMIA vs other verdicts: 46.78 (95% CI 36.88-59.34).
+  Old fever flag vs corrected fever flag: old 2,807 -> corrected 35; PPV 0.0125; McNemar p<0.001.
+
+====================================================================
+4.7 ALERT LOG ANALYSIS
+
+Alert inventory: 3,075 unique rows. COUGH 2,821; HYPERTHERMIA 118; FEVER 27; MIC_DISCONNECTED 27; MIC_RECOVERED 27; COUGH_CLASSIFIER_STALLED 48; COUGH_RECOVERED 7. Alerts are sourced from the `local_bridge` service subscribing to Mosquitto `pig/+/alerts` and `pig/+/telemetry`.
+
+Parsed cough messages: 2,820 include p, threshold, source time and WAV clip name. Mean p 0.4036, median 0.3456, p95 0.7876; 2,820 cleared 0.2061 and 1,697 cleared 0.304. Example: 20261121/133541_p0.7709.wav. Bridge latency median 1,986 ms, p95 2,686 ms [MEASURED].
+
+====================================================================
+4.8 SYSTEM LATENCY AND RELIABILITY
+
+Bridge latency is measured from source time embedded in cough messages to PocketBase row timestamp: median 1,986 ms, p95 2,686 ms. App-receipt latency is NOT MEASURED because no app receipt timestamp was collected. The paper's latency formula remains the correct target for future work [DOC].
+
+Uptime by deployment window, with the denominator stated every time because two schedules exist in the record. Week 1 export window (Nov 23-29, 168 h): 123.32 h measured, 73.4%. Pilot window as scheduled in the manuscript (Nov 21-28, 192 h): 158.46 h, 82.5%. Week 2 export window (Nov 30-Dec 6, 168 h): 114.50 h, 68.2%; the manuscript scheduled a 144 h evaluation window (Nov 30-Dec 5), and the same 114.50 h is 79.5% against that denominator. This chapter quotes the 168 h export-window value as primary so that both weeks use one rule, and reports the scheduled-window value as the manuscript-aligned alternative; neither replaces the other and neither is rounded up. Farm B and Farm C are NOT MEASURED. Outage CCDF is shown in Figure 4.11. Longest measured gaps: 1,362.2 min in Week 1 and 3,061.0 min in Week 2. Services self-recovered after each outage; no restart-count change was observed in measured windows [MEASURED].
+
+====================================================================
+4.9 THERMAL READING ACCURACY — NOT MEASURED
+
+The manuscript specifies paired comparison with a non-contact infrared thermometer and MAE/RMSE [DOC]. No paired readings were collected. MAE and RMSE are NOT MEASURED. This is a critical gap and must not be filled with spec-sheet or inferred numbers. PigPulse measures skin surface temperature, not internal body temperature; even a future MAE/RMSE result would not clinically confirm fever.
+
+====================================================================
+4.10 PRACTICAL APPLICABILITY — NOT MEASURED
+
+The manuscript plans farmer/caretaker feedback on app usability, notification usefulness and accessibility [DOC]. No feedback instrument was administered. The app contains CSV export functions and the current web bundle includes them, but no user study verifies practical applicability. Therefore practical applicability is NOT MEASURED.
+
+====================================================================
+4.11 COMPARISON WITH SMART-WATT AND RELATED STUDIES
+
+SMART-WATT reported ground-truth electrical meter accuracy (MAE/MAPE/RMSE) and uptime 134.93/168 h (80.3%) [DOC reference PDF]. PigPulse's measured uptimes are 82.5% in the pilot window and 68.2% in the seven-day evaluation window (79.5% against the manuscript's 144 h schedule); it cannot report thermal MAE/RMSE.
+
+Related studies [WEB]:
+  Yamsakul et al. 2025 (PMC12474431): cough accuracy 0.72, farmers 0.69, ROC-AUC 0.89, non-productive cough vs Mycoplasma kappa 0.79.
+  Wang et al. 2024 (PLOS ONE 10.1371/journal.pone.0297655): acoustic+thermal fusion 98.79% accuracy in controlled data.
+  Chae et al. 2024 (PMC11598093): audio-visual coughing-pig detection 0.95; CSD F-score 0.8387.
+  Garrido et al. 2025 (MDPI Sensors 7/5/140): field-validated commercial cough monitor recall 98.6%, precision 98.8%, F1 98.6%, observer-labelled 1,110 coughs.
+  Jorquera-Chavez et al. 2020 (PMC7142473): thermal eye/ear changes preceded clinical signs up to six hours; rectal temperature >40 C used as gold standard.
+  Cook et al. 2021 (doi:10.1139/cjas-2020-0010): thresholding isolates pigs from walls/floor/background; ambient correction needed.
+  Fleuret et al. 2016 (doi:10.21611/qirt.2016.034): hot background elements create false detections; morphology and false-detection maps are required.
+  Jia et al. 2020 (PMC7436203): IRT measures skin ROIs, not internal temperature; environmental factors must be included.
+  Alves et al. 2024 (MDPI Sensors 24/6/183): background pixels are suppressed during segmentation.
+
+PigPulse is below these controlled/field-validated systems in absolute accuracy because it lacks observer labels, paired thermometer readings and implemented fusion. Its contribution is a low-cost, local-first, open-air implementation with auditable alerts and an explicitly identified and reversible correction path.
+
+====================================================================
+4.12 DISCUSSION
+
+Effective components:
+  - Continuous multimodal collection in two measured 7-day windows (73.4% and 68.2% uptime).
+  - Held-out cough model above chance (ROC-AUC 0.8079; PR-AUC 0.3957).
+  - Traceable alert generation: 3,075 rows, WAV clip names, median bridge latency 1.99 s.
+  - Cough alerts aligned with animal presence (OR 7.28).
+  - Animal segmentation explains old fever artifacts and reduces false fever flags from 2,807 to 35.
+
+Non-effective or unproven components:
+  - Thermal accuracy versus reference thermometer: NOT MEASURED.
+  - Field cough accuracy: NOT MEASURED.
+  - Clinical fever confirmation: NOT MEASURED.
+  - App notification receipt latency: NOT MEASURED.
+  - Farmer usability feedback: NOT MEASURED.
+  - Individual-pig tracking and cough+thermal fusion: NOT IMPLEMENTED.
+
+The correct research claim is: PigPulse demonstrated a functional, locally hosted, open-air monitoring prototype with auditable alerts and a thermal screening path that restarts cleanly after service interruptions, but it did not establish clinical detection accuracy.
+
+====================================================================
+4.13 CONCLUSION
+
+PigPulse collected and processed acoustic, thermal and environmental data for two measured weeks in an open-air pig pen and surfaced alerts through a mobile and web application. On a held-out public dataset the cough classifier ranked above chance (ROC-AUC 0.8079) with modest absolute performance (F1 0.4499 at threshold 0.2061), and 3,075 alert rows with WAV clip names and bridge timestamps remained recoverable for audit. The thermal screening path initially over-reported fever because it used the whole-frame maximum; animal-only segmentation removed 98.8% of those flags (2,807 to 35) without any change to the deployed pipeline. The deployment also exposed limits that are part of the result: 73.4% and 68.2% uptime over the two 7-day export windows, no usable data from Farm B or Farm C, and no ground-truth measurement of thermal accuracy, field cough accuracy, app-receipt latency or farmer usability. These are reported as measured, and none of them is converted into an accuracy claim.
+
+Future work must add paired non-contact thermometer readings for MAE and RMSE, observer-labelled local cough clips for field accuracy and false detections per hour, app receipt timestamps for true end-to-end latency, and a farmer feedback instrument for practical applicability. The reversible occupancy module is prepared in the repository and awaits approval before it is deployed.
+
+====================================================================
+APPENDIX A — FIGURE INDEX
+
+4.1 dashboard_W1.png; 4.2 cough_p_W1.png; 4.3 dashboard_W2.png; 4.4 cough_p_W2.png; 4.5 figA1_roc.png; 4.6 figA2_pr.png; 4.7 figA3_threshold.png; 4.8 figA4_heat_location.png; 4.9 figA5_empty_ci.png; 4.10 figA6_weekly_ci.png; 4.11 figA7_outage_ccdf.png; 4.12 alert_types_week.png; 4.13 cough_p_by_week.png; 4.14 cough_daily.png; 4.15 alert_latency.png; 4.16 fever_flag_confusion.png; 4.17 corrected_verdicts.png; 4.18 hyperthermia_false_source.png; 4.19 occupancy_timeline.png; 4.20 mask_20261124_160659.png; 4.21 mask_20261124_161935.png; 4.22 fig_deployment_uptime.png; 4.23 fig_evaluation_coverage.png; 4.24 fig_cough_confusion.png.
+
+====================================================================
+APPENDIX B — SAVED DATA
+
+  Weekly reports: ~/Documents/PigPulse_Weekly_Reports/
+  Alert evidence: ~/Documents/PigPulse_Alert_Effectiveness/
+  Chapter 4 analytics: ~/Documents/PigPulse_Chapter4_Complete/
+  Publication stats: ~/Documents/PigPulse_Chapter4_Complete/analytics/publication_stats.json
+  Deep weekly stats: ~/Documents/PigPulse_Weekly_Reports/deep_stats.json
+  Evidence summary in repo: v3-mqtt-pocketbase/docs/evidence/EVIDENCE_SUMMARY.json
+  Full Google Drive export: gpdrive:PigPulse/data-snapshots/20261207-full
