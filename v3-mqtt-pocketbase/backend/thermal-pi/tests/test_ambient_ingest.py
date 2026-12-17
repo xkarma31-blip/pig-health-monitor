@@ -26,9 +26,10 @@ TOPIC = "pig/s3-mic-01/telemetry"
 
 
 class FakeMsg:
-    def __init__(self, payload: str, topic: str = TOPIC):
+    def __init__(self, payload: str, topic: str = TOPIC, retain: bool = False):
         self.topic = topic
         self.payload = payload.encode()
+        self.retain = retain
 
 
 class AmbientStateTests(unittest.TestCase):
@@ -133,6 +134,62 @@ class AmbientStateTests(unittest.TestCase):
         # carried mic:true. A mic that has not reported for OFFLINE_S is not
         # online, exactly like a stale socket.
         self.assertFalse(s["micOnline"])
+
+    # ---- retained replay (MQTT RETAIN=1 on reconnect/restart) -----------
+
+    def test_retained_replay_never_looks_live(self):
+        """A retained message on subscribe is last-known, not fresh.
+
+        Measured 2026-12-17 on the Pi: every thermal-pi restart re-delivered
+        the 10 h old retained S3 payload (mic:true, rms>0) and /ambient showed
+        state=live with micOnline=true until OFFLINE_S elapsed.
+        """
+        self.ing._connected = True
+        self.ing._on_message(None, None, FakeMsg(
+            '{"mic":true,"rms":114020,"temperature":29.72,"humidity":77.59}',
+            retain=True,
+        ))
+        s = self.ing.snapshot()
+        self.assertEqual(s["state"], "no-data")
+        self.assertFalse(s["micOnline"])
+        self.assertIsNone(s["ageS"])
+        self.assertEqual(s["msgCount"], 0)
+        # Values are still shown (last known), but not advertised as fresh.
+        self.assertAlmostEqual(s["temperature"], 29.72)
+        self.assertAlmostEqual(s["humidity"], 77.59)
+        self.assertIsNone(s["lastAmbientWall"])
+
+    def test_retained_lwt_replay_is_esp_offline(self):
+        self.ing._connected = True
+        self.ing._on_message(None, None, FakeMsg(
+            '{"mic":false,"rms":0,"peak":0,"sr":48000}', retain=True,
+        ))
+        s = self.ing.snapshot()
+        self.assertEqual(s["state"], "esp-offline")
+        self.assertFalse(s["micOnline"])
+
+    def test_retained_replay_does_not_refresh_a_dead_stream(self):
+        self.ing._connected = True
+        self.feed('{"mic":true,"temperature":34.09,"humidity":65.07}')
+        self.rewind(ai.OFFLINE_S + 60.0)
+        self.ing._on_message(None, None, FakeMsg(
+            '{"mic":true,"rms":10,"temperature":34.09,"humidity":65.07}',
+            retain=True,
+        ))
+        s = self.ing.snapshot()
+        self.assertEqual(s["state"], "esp-offline")
+        self.assertFalse(s["micOnline"])
+
+    def test_live_message_after_retained_replay_goes_live(self):
+        self.ing._connected = True
+        self.ing._on_message(None, None, FakeMsg(
+            '{"mic":true,"temperature":29.72,"humidity":77.59}', retain=True,
+        ))
+        self.feed('{"mic":true,"temperature":29.72,"humidity":77.59}')
+        s = self.ing.snapshot()
+        self.assertEqual(s["state"], "live")
+        self.assertTrue(s["micOnline"])
+        self.assertEqual(s["msgCount"], 1)
 
     def test_lwt_marks_mic_offline(self):
         self.ing._connected = True

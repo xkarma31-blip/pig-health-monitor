@@ -183,27 +183,47 @@ class AmbientIngest:
         wall = time.time()
         t_present = "temperature" in payload
         h_present = "humidity" in payload
+        # MQTT RETAIN=1 on a received message means the broker replayed the
+        # last stored payload on subscribe (our initial connect or a reconnect
+        # after the broker bounced) — the RETAIN flag on a live publish is
+        # cleared for existing subscribers, so True here is always a replay.
+        # Its true publish time is unknown: it is last-known, NEVER fresh.
+        # Measured 2026-12-17: every thermal-pi restart re-delivered the 10 h
+        # old retained S3 payload and /ambient reported state=live with
+        # micOnline=true until OFFLINE_S elapsed.
+        retained = bool(getattr(msg, "retain", False))
 
         with self._lock:
-            self._msg_count += 1
+            if not retained:
+                self._msg_count += 1
+                self._last_msg = now
+                self._last_msg_wall = wall
             self._device = device
-            self._last_msg = now
-            self._last_msg_wall = wall
             if "mic" in payload:
+                # The retained LWT (mic:false) is still a valid "ESP is down"
+                # signal; the retained live payload must not claim online.
                 self._mic_online = bool(payload.get("mic"))
             if t_present:
                 try:
-                    self._temperature = float(payload["temperature"])
+                    new_t = float(payload["temperature"])
                 except (TypeError, ValueError):
                     t_present = False
+                else:
+                    # A replay seeds display values only if this process has
+                    # no live value yet; it never overwrites a fresh reading.
+                    if not retained or self._temperature is None:
+                        self._temperature = new_t
             if h_present:
                 try:
-                    self._humidity = float(payload["humidity"])
+                    new_h = float(payload["humidity"])
                 except (TypeError, ValueError):
                     h_present = False
+                else:
+                    if not retained or self._humidity is None:
+                        self._humidity = new_h
             # Values are kept after they stop arriving (a glitch must not blank
             # the card) — freshness is expressed by the state, not by erasure.
-            if t_present or h_present:
+            if (t_present or h_present) and not retained:
                 self._ambient_count += 1
                 self._last_ambient = now
                 self._last_ambient_wall = wall
@@ -234,9 +254,13 @@ class AmbientIngest:
         # read as a missing sensor.
         if not connected:
             state = "mqtt-offline"
+        elif mic is False:
+            # An explicit mic:false (retained LWT or live) beats any clock:
+            # it is the ESP saying it is down, even before a live message.
+            state = "esp-offline"
         elif last_msg is None:
             state = "no-data"
-        elif mic is False or (age_msg is not None and age_msg > OFFLINE_S):
+        elif age_msg is not None and age_msg > OFFLINE_S:
             state = "esp-offline"
         elif age_amb is None or age_amb > OFFLINE_S:
             state = "sht-missing"
