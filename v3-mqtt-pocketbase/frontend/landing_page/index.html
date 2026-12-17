@@ -249,6 +249,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   .link-row{display:flex; gap:22px;}
   .link-row a{font-size:13px; font-weight:600; color:var(--text-muted); display:flex; align-items:center; gap:6px; transition:color .2s, transform .2s;}
   .link-row a:hover{color:var(--accent); transform:translateX(2px);}
+  .edition-note{margin-top:20px; font-size:13px; line-height:1.7; color:var(--text-muted); text-align:center;}
+  .edition-note b{color:var(--text-secondary); font-weight:600;}
+  .edition-note a{color:var(--accent); text-decoration:underline; text-underline-offset:2px;}
 
   /* ---------- phone mockup ---------- */
   .phone{
@@ -1033,6 +1036,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       </div>
       <div class="link-row reveal" style="transition-delay:.32s">
         <a data-config-href="appUrl">↓ Get the app</a>
+        <a data-config-href="apkUrl">⇩ Android APK (CCTV-free)</a>
         <a href="https://codeberg.org/solrahk/pig-health-monitor" target="_blank" rel="noopener">⌘ Source code</a>
       </div>
     </div>
@@ -1618,10 +1622,16 @@ xTaskCreatePinnedToCore(<br>
       </div>
       <div class="btn-row">
         <a data-config-href="appUrl" class="btn btn-primary">Live Dashboard ↗</a>
-        <a data-config-href="appUrl" class="btn btn-secondary">Mobile Hub / APK ↗</a>
+        <a data-config-href="apkUrl" class="btn btn-secondary">Android APK · CCTV-free ↗</a>
         <a class="btn btn-secondary" href="https://codeberg.org/solrahk/pig-health-monitor" target="_blank" rel="noopener">Source Code ↗</a>
         <a class="btn btn-secondary" href="https://pig-health-research-portfolio.vercel.app" target="_blank" rel="noopener">Research Portfolio ↗</a>
       </div>
+      <p class="edition-note">
+        Two editions ship separately. The download above is the <b>CCTV-free defense build</b>;
+        the archived <b>full edition with camera</b> remains at
+        <a data-config-href="fullApkUrl" target="_blank" rel="noopener noreferrer">full APK</a> ·
+        <a data-config-href="fullEditionUrl" target="_blank" rel="noopener noreferrer">full web build</a>.
+      </p>
     </div>
   </div>
 </section>
@@ -1639,7 +1649,7 @@ xTaskCreatePinnedToCore(<br>
     <div class="footer-links">
       <a data-config-href="appUrl">Dashboard</a>
       <a href="https://codeberg.org/solrahk/pig-health-monitor" target="_blank" rel="noopener">Source</a>
-      <a data-config-href="appUrl">APK</a>
+      <a data-config-href="apkUrl">APK</a>
       <a href="#architecture">Architecture</a>
     </div>
     <div class="footer-meta">Pigpulse · v2.1.0 · App: <a id="footer-app-link" data-config-href="appUrl" style="color:inherit; text-decoration:underline; text-underline-offset:2px;">pig-health-monitor.vercel.app</a> · Portfolio: <a href="https://pig-health-research-portfolio.vercel.app" target="_blank" rel="noopener" style="color:inherit; text-decoration:underline; text-underline-offset:2px;">pig-health-research-portfolio.vercel.app</a></div>

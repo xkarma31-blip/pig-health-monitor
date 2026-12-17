@@ -31,12 +31,16 @@ window.PIGPULSE_CONFIG = {
 
   /**
    * APK distributed via EAS builds (see mobile_app/eas.json).
-   * Points to the defense edition (no CCTV); archived full edition lives at
-   * https://expo.dev/artifacts/eas/4GMkDkXljo_M9oA8tb-1SqEno7MwhqPyl0Umkaqz-OE.apk
-   * alongside web https://pigpulse--6fs1ss97z2.expo.app.
+   * Points to the defense edition (no CCTV) — EAS build 549b9807,
+   * profile preview-nocctv. The archived full edition (with camera) stays
+   * available via fullApkUrl / fullEditionUrl below.
    */
-  apkUrl: 'https://expo.dev/artifacts/eas/ssv5fySUAyudeXB8HbRN3kVGvIzhdmGpCaU63T9I7s8.apk',
+  apkUrl: 'https://expo.dev/artifacts/eas/oVzqvKJVO643880S80o4V6fCnm_dLkuZJr5cA5T7tDM.apk',
   apkBuildCommand: 'cd mobile_app && npx eas build --platform android --profile preview-nocctv',
+
+  /** Archived full edition (with CCTV) — immutable web deployment + APK artifact. */
+  fullEditionUrl: 'https://pigpulse--6fs1ss97z2.expo.app',
+  fullApkUrl: 'https://expo.dev/artifacts/eas/4GMkDkXljo_M9oA8tb-1SqEno7MwhqPyl0Umkaqz-OE.apk',
 
   /** Backend (Firebase retired 2026-09-07; PocketBase is the only DB). */
   backend: {
