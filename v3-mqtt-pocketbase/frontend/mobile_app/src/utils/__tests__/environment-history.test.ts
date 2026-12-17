@@ -33,6 +33,7 @@ import {
   aggregateBuckets,
   assessEnvironmentalReadiness,
   forecastEnvironmental,
+  historyBucketFilters,
   NO_MODEL_REASON,
   persistenceBaseline,
 } from '../environment-history';
@@ -487,6 +488,68 @@ assertEqual(
   false,
   'invalid now refused',
 );
+
+// ── historyBucketFilters ────────────────────────────────────────────────────
+// The panel's old query (`sort: 'timestamp', perPage: 5000`) hit PB's / proxy's
+// 100-row page cap and therefore received the OLDEST 100 rows, leaving every
+// bucket of the recent window empty (measured 2026-12-17: rows spanned
+// 2026-09-27..2026-11-03 while the window was 2026-12-16..17). One filter per
+// bucket asks each hour for its own rows instead.
+const HF_START_MS = 1700000000000;
+const HF_DAY_MS = 24 * 60 * 60 * 1000;
+const HF_END_MS = HF_START_MS + HF_DAY_MS;
+const HF_THERMAL = historyBucketFilters('pi-thermal-01', 'ambient', HF_START_MS, HF_END_MS, 24);
+assertEqual(HF_THERMAL.length, 24, 'one filter per bucket');
+assertEqual(
+  HF_THERMAL[0],
+  "deviceId='pi-thermal-01' && timestamp>=1700000000 && timestamp<1700003600",
+  'first bucket is half-open and expressed in epoch seconds',
+);
+assertEqual(
+  HF_THERMAL[1],
+  "deviceId='pi-thermal-01' && timestamp>=1700003600 && timestamp<1700007200",
+  'buckets are contiguous and never overlap',
+);
+assertEqual(
+  HF_THERMAL[23],
+  "deviceId='pi-thermal-01' && timestamp>=1700082800 && timestamp<=1700086400",
+  'the last bucket includes its right edge',
+);
+assert(
+  HF_THERMAL.every((f) => f.length <= 200),
+  'every filter stays under the proxy 200-character limit',
+);
+
+// The SHT45 stores 0/0 for ambient+humidity while the probe is not ready
+// (411,582 rows measured 2026-12-11..16). Zero is inside the generic range,
+// so it is excluded for the mic source only.
+const HF_MIC = historyBucketFilters('s3-mic-01', 'ambient', HF_START_MS, HF_END_MS, 1);
+assertEqual(
+  HF_MIC[0],
+  "deviceId='s3-mic-01' && ambient>0 && timestamp>=1700000000 && timestamp<=1700086400",
+  'SHT45 zero-default rows are excluded for the mic source',
+);
+assertEqual(
+  historyBucketFilters('s3-mic-01', 'humidity', HF_START_MS, HF_END_MS, 1)[0],
+  "deviceId='s3-mic-01' && humidity>0 && timestamp>=1700000000 && timestamp<=1700086400",
+  'zero-filter follows the queried field',
+);
+assert(
+  historyBucketFilters('pi-thermal-01', 'ambient', HF_START_MS, HF_END_MS, 24)[0].indexOf('>0') < 0,
+  'thermal ambient is never zero-filtered',
+);
+
+// 7-day window: 24 buckets of 7 hours each, still seconds and contiguous.
+const HF_WEEK = historyBucketFilters('pi-thermal-01', 'ambient', HF_START_MS, HF_START_MS + 7 * HF_DAY_MS, 24);
+assertEqual(HF_WEEK.length, 24, '7-day window also uses 24 buckets');
+assertEqual(HF_WEEK[0], "deviceId='pi-thermal-01' && timestamp>=1700000000 && timestamp<1700025200", '7-day bucket width is 7 h');
+
+// Fail closed on anything that could inject filter syntax.
+assertThrows(() => historyBucketFilters("pi' || 1==1 || '", 'ambient', HF_START_MS, HF_END_MS, 24), TypeError, 'unsafe source rejected');
+assertThrows(() => historyBucketFilters('', 'ambient', HF_START_MS, HF_END_MS, 24), TypeError, 'empty source rejected');
+assertThrows(() => historyBucketFilters('pi-thermal-01', 'ambient', HF_END_MS, HF_START_MS, 24), TypeError, 'start must precede end');
+assertThrows(() => historyBucketFilters('pi-thermal-01', 'ambient', HF_START_MS, HF_END_MS, 0), TypeError, 'bucket count must be >= 1');
+assertThrows(() => historyBucketFilters('pi-thermal-01', 'ambient', HF_START_MS, HF_END_MS, 1.5), TypeError, 'bucket count must be an integer');
 
 // ── contract sanity ─────────────────────────────────────────────────────────
 assertEqual(ENVIRONMENTAL_FIELDS.humidity.unit, '%');

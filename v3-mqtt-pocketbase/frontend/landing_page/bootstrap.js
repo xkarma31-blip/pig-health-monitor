@@ -48,8 +48,8 @@
       }
     });
 
-    const fp = c.firebase?.pathPattern || '/users/{uid}/telemetry/{deviceId}';
-    const fbTip = `Google Firebase RTDB\n• Security: JWT Auth Rules\n• Path: ${fp}\n• Arch: NoSQL JSON Tree`;
+    const fp = c.backend?.pathPattern || '/api/collections/telemetry/records';
+    const fbTip = `${c.backend?.name || 'PocketBase'}\n• Read-only proxy allowlist\n• Path: ${fp}`;
     document.querySelectorAll('[data-firebase-node]').forEach((el) => {
       el.setAttribute('data-tooltip', fbTip);
     });

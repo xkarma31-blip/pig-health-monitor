@@ -8,8 +8,8 @@ window.PIGPULSE_CONFIG = {
   protocolName: 'Sovereign Aqua Protocol',
   researchTitle: 'Multimodal TinyML Acoustic Safeguard for Open-Air Swine Farming',
 
-  /** Canonical production app (Expo web) */
-  appUrl: 'https://pig-health-monitor.vercel.app/app',
+  /** Canonical production app (Expo web, deployed 2026-12-17 from the app fixes) */
+  appUrl: 'https://pigpulse.expo.app',
 
   /** Local preview dashboard; selected only on localhost by bootstrap.js. */
   localAppUrl: 'http://localhost:8094/app',
@@ -26,15 +26,16 @@ window.PIGPULSE_CONFIG = {
   repoUrl: 'https://codeberg.org/Solrahk/pig-health-monitor',
   docsPath: '/docs/PLAN_INDEX.md',
 
-  /** Deep link scheme for native Expo build */
-  appDeepLink: 'soulexpoapp://',
+  /** Deep link scheme for native Expo build — app.json scheme is `pighealth` */
+  appDeepLink: 'pighealth://',
 
-  /** APK distributed via EAS builds (see mobile_app/eas.json) */
-  apkUrl: 'https://expo.dev/artifacts/eas/65R74fiDCqMQoizL4RZxAv.apk',
+  /** APK distributed via EAS builds (see mobile_app/eas.json). Update on each preview build. */
+  apkUrl: 'https://expo.dev/artifacts/eas/XK22wrTQu00LC4uRrUXqxm3dsTjx_zUoa4Y95v26LyA.apk',
   apkBuildCommand: 'cd mobile_app && npx eas build --platform android --profile preview',
 
-  firebase: {
-    backend: 'Firebase Realtime Database',
-    pathPattern: '/users/{uid}/telemetry/{deviceId}',
+  /** Backend (Firebase retired 2026-09-07; PocketBase is the only DB). */
+  backend: {
+    name: 'PocketBase (self-hosted, Pi + laptop mirror)',
+    pathPattern: '/api/collections/telemetry/records',
   },
 };

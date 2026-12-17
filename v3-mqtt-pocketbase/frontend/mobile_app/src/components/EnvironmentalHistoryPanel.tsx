@@ -17,6 +17,7 @@ import {
   assessEnvironmentalReadiness,
   detectTimestampUnit,
   forecastEnvironmental,
+  historyBucketFilters,
   normalizeSeries,
   NO_MODEL_REASON,
   type BucketAggregate,
@@ -28,6 +29,15 @@ const PERIODS = [
   { key: '24h', label: '24 h', ms: 24 * 60 * 60 * 1000 },
   { key: '7d', label: '7 days', ms: 7 * 24 * 60 * 60 * 1000 },
 ] as const;
+
+// One read per bucket instead of one huge read: the proxy clamps perPage to
+// 100, so the old `perPage: 5000, sort: 'timestamp'` read returned the OLDEST
+// page (Sep 27..Nov 3) and left every bucket of the 24 h window a gap.
+const HISTORY_BUCKETS = 24;
+// 24 x 10 = 240 rows: above the 30-sample readiness floor, small enough to keep
+// each response light and the proxy's 120 req / 60 s per-IP limit comfortable.
+const ROWS_PER_BUCKET = 10;
+const FETCH_BATCH = 6;
 
 type PeriodKey = (typeof PERIODS)[number]['key'];
 type LoadState = 'loading' | 'ready' | 'error';
@@ -89,12 +99,18 @@ export function EnvironmentalHistoryPanel() {
         source: activeSource,
         unit,
         now: end,
-        measurementProvenance: 'unknown',
+        // The (field, source) pair is a declared instrument in
+        // ENVIRONMENTAL_FIELDS and the SHT45 zero-default rows (ambient=0 and
+        // humidity=0 when the probe is not ready) are excluded by the bucket
+        // filter. Without 'declared' every in-range number stays 'unknown' and
+        // the chart is empty by construction — the old screen reported
+        // "valid coverage 0.00" even when rows were present.
+        measurementProvenance: 'declared',
       });
       const aggregated = aggregateBuckets(normalized.samples, {
         start,
         end,
-        buckets: 24,
+        buckets: HISTORY_BUCKETS,
         field,
         source: activeSource,
       });
@@ -102,11 +118,29 @@ export function EnvironmentalHistoryPanel() {
     };
 
     // Show the on-phone cache immediately, then replace it with live data.
-    const hit = await cacheGet<Record<string, unknown>[]>('telemetry-history');
+    // Cache key is scoped to (source, field, period): the unscoped key served
+    // the old source's rows after switching chips.
+    const cacheKey = `telemetry-history:${activeSource}:${field}:${period}`;
+    const hit = await cacheGet<Record<string, unknown>[]>(cacheKey);
     const cached = hit && Array.isArray(hit.v) ? compute(hit.v) : null;
     try {
-      const { items } = await pbList('telemetry', { sort: 'timestamp', perPage: 5000 });
-      void cacheSet('telemetry-history', items);
+      const filters = historyBucketFilters(activeSource, field, start, end, HISTORY_BUCKETS);
+      const items: Record<string, unknown>[] = [];
+      for (let i = 0; i < filters.length; i += FETCH_BATCH) {
+        const batch = filters.slice(i, i + FETCH_BATCH);
+        const pages = await Promise.all(
+          batch.map((filter) =>
+            pbList<Record<string, unknown>>('telemetry', {
+              filter,
+              sort: 'timestamp',
+              perPage: ROWS_PER_BUCKET,
+              fields: 'deviceId,timestamp,ambient,humidity',
+            }).then((r) => r.items),
+          ),
+        );
+        for (const page of pages) items.push(...page);
+      }
+      void cacheSet(cacheKey, items);
       return { live: compute(items), cached };
     } catch {
       return { live: null, cached };

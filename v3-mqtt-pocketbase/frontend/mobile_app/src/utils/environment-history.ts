@@ -164,6 +164,61 @@ export function findFieldSource(field: EnvironmentalField, source: string): Fiel
 /** Proposed hard cap on rows returned by one PocketBase page (analytics.tsx). */
 export const QUERY_PAGE_CAP = 100;
 
+/**
+ * PocketBase filter expressions for a bucketed history read, one per bucket.
+ *
+ * WHY NOT ONE BIG READ: `perPage=5000` is clamped to 100 by the telemetry
+ * proxy (and PB's own default page cap is 500). With `sort: 'timestamp'` that
+ * returns the OLDEST 100 rows — measured 2026-12-17: rows spanned
+ * 2026-09-27..2026-11-03 while the screen asked for the last 24 h, so every
+ * bucket was a gap. Asking each bucket for its own rows covers any cadence
+ * (10 s thermal, 1 s mic) in a fixed number of small reads.
+ *
+ * `timestamp` is stored in epoch SECONDS for every telemetry row (measured:
+ * 2,647,950 of 2,647,950 rows). Windows are half-open `[start, end)`; the last
+ * bucket includes its right edge so a row at the instant of loading is kept.
+ * Every expression stays under the proxy's 200-character `filter` limit and
+ * uses only characters its SAFE_FILTER allowlist accepts.
+ *
+ * SHT45 ZERO ROWS: the ESP32-S3 stores ambient=0 AND humidity=0 while the
+ * probe is not ready (411,582 rows measured 2026-12-11..16). Zero sits inside
+ * the generic -40..85 / 0..100 plausibility range, so those defaults are
+ * excluded for the mic source only (`> 0`). The thermal source is never
+ * zero-filtered (its 30-day ambient range is 26.75..51.31 C).
+ */
+export function historyBucketFilters(
+  source: string,
+  field: EnvironmentalField,
+  startMs: number,
+  endMs: number,
+  buckets: number,
+): string[] {
+  if (!/^[A-Za-z0-9_-]+$/.test(source)) {
+    throw new TypeError('historyBucketFilters: source must match [A-Za-z0-9_-]+');
+  }
+  if (!isEnvironmentalField(field)) {
+    throw new TypeError(`historyBucketFilters: unknown field ${String(field)}`);
+  }
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+    throw new TypeError('historyBucketFilters: window must be finite with start < end');
+  }
+  if (!Number.isInteger(buckets) || buckets < 1 || buckets > MAX_BUCKETS) {
+    throw new TypeError(`historyBucketFilters: buckets must be an integer 1..${MAX_BUCKETS}`);
+  }
+  const startS = Math.floor(startMs / 1000);
+  const endS = Math.floor(endMs / 1000);
+  const widthS = (endS - startS) / buckets;
+  const zeroGuard = source === 's3-mic-01' ? ` && ${field}>0` : '';
+  const filters: string[] = [];
+  for (let i = 0; i < buckets; i += 1) {
+    const a = Math.floor(startS + i * widthS);
+    const b = Math.floor(startS + (i + 1) * widthS);
+    const upper = i === buckets - 1 ? `timestamp<=${b}` : `timestamp<${b}`;
+    filters.push(`deviceId='${source}'${zeroGuard} && timestamp>=${a} && ${upper}`);
+  }
+  return filters;
+}
+
 // ── numeric coercion ────────────────────────────────────────────────────────
 
 function toFiniteNumber(raw: unknown): number | null {
