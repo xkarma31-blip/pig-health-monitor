@@ -470,9 +470,9 @@
   },
   "source_label": "Generated from saved Pi exports; no device writes.",
   "refresh_20261216": {
-    "source_label": "laptop PocketBase mirror; read-only, no device writes",
-    "thermal_data_ends": "2026-12-13T10:54:25+08",
-    "mic_data_ends": "2026-12-16T10:23:25+08",
+    "source_label": "laptop PocketBase mirror after full cloud_sync drain; read-only, no device writes",
+    "thermal_data_ends": "2026-12-17T12:13:46+08",
+    "mic_data_ends": "2026-12-16T22:37:37+08",
     "paper_windows": {
       "Pilot Farm A": {
         "window_start": "2026-11-21T00:00+0800",
@@ -526,13 +526,13 @@
         "window_start": "2026-12-07T00:00+0800",
         "window_end": "2026-12-14T00:00+0800",
         "window_h": 168.0,
-        "data_end": "2026-12-13T10:54+0800",
-        "rows": 28231,
-        "uptime_h": 81.27,
-        "uptime_pct": 48.4,
-        "gap_h": 86.73,
-        "center_mean": 37.22,
-        "ambient_mean": 31.42,
+        "data_end": null,
+        "rows": 53601,
+        "uptime_h": 154.21,
+        "uptime_pct": 91.8,
+        "gap_h": 13.79,
+        "center_mean": 38.49,
+        "ambient_mean": 30.78,
         "alert_count": 33642,
         "alert_types": {
           "COUGH_CLASSIFIER_STALLED": 20,
@@ -551,65 +551,66 @@
         "window_start": "2026-12-14T00:00+0800",
         "window_end": "2026-12-22T00:00+0800",
         "window_h": 192.0,
-        "data_end": "2026-12-13T10:54+0800",
-        "rows": 0,
-        "uptime_h": 192.0,
-        "uptime_pct": 100.0,
-        "gap_h": 0,
-        "center_mean": null,
-        "ambient_mean": null,
-        "alert_count": 18,
+        "data_end": "2026-12-17T12:13+0800",
+        "rows": 3117,
+        "uptime_h": 8.87,
+        "uptime_pct": 4.6,
+        "gap_h": 183.13,
+        "center_mean": 41.3,
+        "ambient_mean": 38.57,
+        "alert_count": 497,
         "alert_types": {
-          "COUGH_CLASSIFIER_STALLED": 18
+          "COUGH_CLASSIFIER_STALLED": 72,
+          "THERMAL_EVIDENCE": 425
         },
         "cough_count": 0,
         "p_mean": null,
         "latency_median_ms": null,
-        "thermal_alerts": 0
+        "thermal_alerts": 425
       }
     },
     "thermal_alarm_replay": {
-      "alerts": 30616,
-      "frames_rescored": 29993,
+      "alerts": 31041,
+      "frames_rescored": 30418,
       "alerts_without_frame": 623,
       "old_verdicts": {
-        "HYPERTHERMIA": 79,
-        "FEVER": 30537
+        "HYPERTHERMIA": 104,
+        "FEVER": 30937
       },
       "new_verdicts": {
-        "NORMAL": 11597,
-        "SUSPECT": 105,
-        "EMPTY_PEN": 18274,
-        "FEVER": 17
+        "NORMAL": 12311,
+        "SUSPECT": 7044,
+        "EMPTY_PEN": 3110,
+        "FEVER": 7953
       },
-      "old_alerting": 30616,
-      "new_alerting": 17,
-      "precision_old": 0.0006,
-      "empty_pen_pct": 60.9,
-      "sun_load_pct": 6.4,
+      "old_alerting": 31041,
+      "new_alerting": 7953,
+      "suppressed_pct": 74.38,
+      "empty_pen_pct": 10.2,
+      "sun_load_pct": 6.3,
       "per_day": {
         "2026-12-08": {
           "alerts": 3662,
-          "still": 0,
-          "empty": 2982,
+          "still": 1195,
+          "empty": 32,
           "sun": 61
         },
         "2026-12-09": {
           "alerts": 5028,
-          "still": 0,
-          "empty": 5028,
+          "still": 2463,
+          "empty": 26,
           "sun": 59
         },
         "2026-12-10": {
           "alerts": 5864,
-          "still": 0,
-          "empty": 5864,
+          "still": 3347,
+          "empty": 14,
           "sun": 7
         },
         "2026-12-11": {
           "alerts": 6560,
-          "still": 1,
-          "empty": 2608,
+          "still": 847,
+          "empty": 906,
           "sun": 509
         },
         "2026-12-12": {
@@ -623,8 +624,24 @@
           "still": 1,
           "empty": 5,
           "sun": 306
+        },
+        "2026-12-16": {
+          "alerts": 298,
+          "still": 0,
+          "empty": 298,
+          "sun": 3
+        },
+        "2026-12-17": {
+          "alerts": 127,
+          "still": 85,
+          "empty": 42,
+          "sun": 0
         }
       }
+    },
+    "live_production_gate_20261217": {
+      "EMPTY_PEN": 2824,
+      "OCCUPIED": 19
     },
     "same_corpus_before_after": {
       "frames": 11902,
@@ -651,8 +668,8 @@
           "cough_count": 0
         },
         "measured": {
-          "rows": 28231,
-          "uptime_pct": 48.4,
+          "rows": 53601,
+          "uptime_pct": 91.8,
           "cough_count": 2992,
           "p_mean": 0.3991,
           "thermal_alerts": 30616
