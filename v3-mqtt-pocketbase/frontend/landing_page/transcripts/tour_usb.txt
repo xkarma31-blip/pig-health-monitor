@@ -1,0 +1,1 @@
+USB-C powers the ESP32-S3 sensor rig. Telemetry moves over MQTT to the local bridge and PocketBase; inference decisions stay local, while stored telemetry, alerts and audio events are replicated to cloud PocketBase. The acoustic model does not estimate respiratory rate.

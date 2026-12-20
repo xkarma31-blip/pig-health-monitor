@@ -1,0 +1,1 @@
+The ESP32-S3 captures one INMP441 left channel at 48 kHz and publishes MQTT telemetry every 1000 milliseconds; it runs the mqttTask. Acoustic analysis runs on the Raspberry Pi. Does not estimate respiratory rate.

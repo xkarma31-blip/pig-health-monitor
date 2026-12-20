@@ -1,0 +1,1 @@
+Acoustic simulation uses synthetic values and Math.random, not live inference. The displayed cough probability uses one deployed boundary at 0.304 and is not a respiratory rate. The Raspberry Pi model scores cough probability from frozen ONNX PANNs Cnn14_16k log-mel features.

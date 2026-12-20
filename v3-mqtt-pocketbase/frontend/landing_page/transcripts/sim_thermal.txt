@@ -1,0 +1,1 @@
+Thermal simulation uses synthetic values and Math.random, not live inference. The pen-level verdict follows the worst occupied animal-sized blob; EMPTY_PEN never alarms. Thresholds are SUSPECT 38.5, FEVER 40.0 and HYPERTHERMIA 41.0 degrees Celsius. The Pi thermal loop runs at 4 Hz and publishes telemetry every 10 seconds. Does not estimate respiratory rate.

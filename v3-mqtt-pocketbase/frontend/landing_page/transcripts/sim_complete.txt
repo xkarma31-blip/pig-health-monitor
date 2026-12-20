@@ -1,0 +1,1 @@
+Simulation complete: the synthetic pen has returned to nominal. The deployed cough head uses threshold 0.304 with holdout precision 0.6204, recall 0.33 and FPR 0.0199; thermal thresholds are SUSPECT 38.5, FEVER 40.0 and HYPERTHERMIA 41.0. Does not estimate respiratory rate.

@@ -1,0 +1,1 @@
+Acoustic scoring runs on the Raspberry Pi: 48 kHz PCM is converted to 16 kHz numpy log-mel, passed through frozen ONNX PANNs Cnn14_16k, then a logistic head with deployed threshold 0.304. Holdout metrics: TP 67, FP 41, FN 136, TN 2024; precision 0.6204, recall 0.33, FPR 0.0199, F1 ~0.431. Does not estimate respiratory rate.
