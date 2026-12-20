@@ -31,11 +31,11 @@ window.PIGPULSE_CONFIG = {
 
   /**
    * APK distributed via EAS builds (see mobile_app/eas.json).
-   * Points to the defense edition (no CCTV) — EAS build 549b9807,
-   * profile preview-nocctv. The archived full edition (with camera) stays
-   * available via fullApkUrl / fullEditionUrl below.
+   * Points to the defense edition (no CCTV) — EAS build 629374e7,
+   * profile preview-nocctv, versionCode 2, commit addf88b. The archived full
+   * edition (with camera) stays available via fullApkUrl / fullEditionUrl.
    */
-  apkUrl: 'https://expo.dev/artifacts/eas/oVzqvKJVO643880S80o4V6fCnm_dLkuZJr5cA5T7tDM.apk',
+  apkUrl: 'https://expo.dev/artifacts/eas/p3ft8fs_gyY1-TbaL7RtSrmiefyRz_SoLr4VUElYjho.apk',
   apkBuildCommand: 'cd mobile_app && npx eas build --platform android --profile preview-nocctv',
 
   /** Archived full edition (with CCTV) — immutable web deployment + APK artifact. */
