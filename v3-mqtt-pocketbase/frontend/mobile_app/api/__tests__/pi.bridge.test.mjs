@@ -187,6 +187,35 @@ test('the cough classifier TOGGLE is never reachable through this read-only brid
   assert.equal(get.calls.length, 0);
 });
 
+// ── defense edition: CCTV endpoints are refused when the flag is off ────
+
+test('CCTV and camera-audio are refused with 400 and no fetch when EXPO_PUBLIC_ENABLE_CCTV=0', async () => {
+  for (const ep of ['cctv', 'camera-audio']) {
+    const { res, calls } = await call('GET', `/api/pi?ep=${ep}`, {
+      env: { EXPO_PUBLIC_ENABLE_CCTV: '0' },
+    });
+    assert.equal(res.statusCode, 400, ep);
+    assert.equal(calls.length, 0, ep);
+    assert.deepEqual(res.body, { error: 'unsupported pi endpoint' });
+  }
+});
+
+test('CCTV still works when the flag is not 0 (full edition)', async () => {
+  const { res, calls } = await call('GET', '/api/pi?ep=cctv', {
+    env: { EXPO_PUBLIC_ENABLE_CCTV: '' },
+  });
+  assert.equal(res.statusCode, 200);
+  assert.equal(calls.length, 1);
+});
+
+test('the CCTV-off flag does not block ordinary reads', async () => {
+  const { res, calls } = await call('GET', '/api/pi?ep=data', {
+    env: { EXPO_PUBLIC_ENABLE_CCTV: '0' },
+  });
+  assert.equal(res.statusCode, 200);
+  assert.equal(calls.length, 1);
+});
+
 test('OPTIONS answers 204 with the allowed verbs', async () => {
   const { res, calls } = await call('OPTIONS', '/api/pi?ep=data');
   assert.equal(res.statusCode, 204);

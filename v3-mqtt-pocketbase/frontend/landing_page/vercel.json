@@ -11,6 +11,9 @@
     { "source": "/app/login", "destination": "/app/index.html" },
     { "source": "/app/setup", "destination": "/app/index.html" },
     { "source": "/app/feed", "destination": "/app/index.html" },
+    { "source": "/app/welcome", "destination": "/app/index.html" },
+    { "source": "/app/public-demo", "destination": "/app/index.html" },
+    { "source": "/app/simple-home", "destination": "/app/index.html" },
     { "source": "/app/web", "destination": "/app/index.html" },
     { "source": "/app/web/:path*", "destination": "/app/index.html" },
     { "source": "/app/:path*", "destination": "/app/:path*" }

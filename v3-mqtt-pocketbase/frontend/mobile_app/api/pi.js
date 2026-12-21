@@ -15,6 +15,14 @@
 
 const ALLOWED_ENDPOINTS = new Set(['data', 'ambient', 'esp/status', 'health', 'cctv', 'esp/record', 'camera-audio', 'esp/stream', 'cough/api/status']);
 
+// Defense edition (EXPO_PUBLIC_ENABLE_CCTV=0): the CCTV endpoints stay out of
+// reach so the proxy refuses them outright instead of leaking frames. Mirrors
+// src/app/api/pi+api.ts — this Vercel function serves the landing /app/
+// dashboard. Read per request so tests and one-off runs can flip the flag.
+function cctvEnabled() {
+  return env('EXPO_PUBLIC_ENABLE_CCTV') !== '0';
+}
+
 // Endpoints that start a REAL capture on the Pi (the Pi allows one capture at
 // a time) or hold a live subscription (the barn-mic stream, which blocks
 // waiting for the first mic chunk). A HEAD must never burn that slot — the
@@ -60,6 +68,9 @@ export default async function handler(req, res) {
     'data'
   ).toLowerCase();
   if (!ALLOWED_ENDPOINTS.has(endpoint)) {
+    return res.status(400).json({ error: 'unsupported pi endpoint' });
+  }
+  if (!cctvEnabled() && (endpoint === 'cctv' || endpoint === 'camera-audio')) {
     return res.status(400).json({ error: 'unsupported pi endpoint' });
   }
   qs.delete('ep');
