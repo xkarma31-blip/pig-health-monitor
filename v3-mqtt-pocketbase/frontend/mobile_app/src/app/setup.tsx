@@ -57,7 +57,7 @@ export default function SetupScreen() {
       try {
         const { items } = await pbList('telemetry', { sort: '-created', perPage: 1 });
         const first = items[0] as Record<string, unknown> | undefined;
-        setLiveNote(first ? `${String(first.pigId || first.deviceId || 'box')} · ${String(first.temperature ?? '?')}°C` : '');
+        setLiveNote(first ? `${String(first.pigId || first.deviceId || 'box')} · ${String(first.center ?? first.temperature ?? '?')}°C` : '');
       } catch {
         setLiveNote('');
       }

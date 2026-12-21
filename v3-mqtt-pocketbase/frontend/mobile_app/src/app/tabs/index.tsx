@@ -3,7 +3,6 @@ import { RefreshControl, ScrollView, Text, TouchableOpacity, View, StyleSheet } 
 import { useFocusEffect, useIsFocused, useRouter } from 'expo-router';
 
 import { useTheme, readableSecondary, readableStatus, type Status, type ThemeColors } from '../../theme';
-import { useAuth } from '../../hooks/useAuth';
 import { resolveSelectedSource } from '../../utils/pocketbase';
 import {
   MaintenanceNotice,
@@ -215,7 +214,6 @@ function HomeScreen() {
   const theme = useTheme();
   const { colors, spacing, radius, typography } = theme;
   const router = useRouter();
-  useAuth();
   const tier = useBreakpoint();
 
   const {
@@ -342,7 +340,9 @@ function HomeScreen() {
     hasStoredThermal: !!pi.pbStats,
     deviceCount: devices.length,
   });
-  const pbUrlForDiagnostics = resolveSelectedSource().base || undefined;
+  // Diagnostics get shared with the maintainer: never include user:pass@.
+  const pbUrlForDiagnostics =
+    (resolveSelectedSource().base ?? '').replace(/\/\/[^/@]*@/, '//') || undefined;
 
   const contentMax = tier === 'expanded' ? 1100 : tier === 'medium' ? 720 : undefined;
   const penColumns = tier === 'expanded' ? 3 : tier === 'medium' ? 2 : 1;
@@ -505,11 +505,11 @@ function HomeScreen() {
           onPress={() => {
             playSound('tap');
             haptic('light');
-            router.push('/login');
+            router.push('/setup');
           }}
           accessibilityRole="button"
           accessibilityLabel="Waiting for the first telemetry record"
-          accessibilityHint="Opens the PocketBase connection settings"
+          accessibilityHint="Opens the connection setup screen"
         >
           <Text style={[typography.body, { color: readableSecondary(theme) }]}>
             {connectionStatus === 'empty'
