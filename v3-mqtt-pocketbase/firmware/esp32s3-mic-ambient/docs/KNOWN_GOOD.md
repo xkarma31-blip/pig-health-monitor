@@ -1,4 +1,48 @@
 
+## 2026-12-21 — otaguard-20261218a — audio-gap resilience + OTA anti-brick guard
+
+**STATUS: FLASHED AND VERIFIED — 2026-12-21 13:22 PST.** This is the build on the board.
+Firmware ID: `pigpulse-mic-sht45-otaguard-20261218a`, confirmed on the wire via
+`pig/s3-mic-01/audio/fmt` (not assumed from the flash log).
+
+### What this build is
+
+The `20261218a` build staged on 2026-12-18 (source in `arduino/esp32s3_telemetry/`,
+committed 2026-12-21 on `capstone-remediation-20261113`): +106 lines over the
+2026-11-19 live image, adding the `backoff_queue.h` audio-path resilience queue on
+top of the `ota_guard_*` anti-brick mechanism (15-min self-test window, 30 s
+WiFi+TCP hold, rescue AP) from the `20261118c` lineage.
+
+### Measured post-flash evidence (2026-12-21)
+
+| check | result |
+|---|---|
+| `audio/fmt` banner | `pigpulse-mic-sht45-otaguard-20261218a` |
+| ingest `/esp/status` | `connected: true`, `nonzero: 99.9 %` |
+| audio gate `/run/pigpulse/audio-ok` | fresh (13:24:31 PST) |
+| OTA guard | passed — board stayed on the new image, no rollback |
+| image size | 799,040 B (fits the 0x140000 app partition) |
+
+### Flash notes
+
+First upload attempt dropped mid-transfer (the known WiFi transient this build's
+backoff queue targets); the A/B slot kept the previous image running — board stayed
+`connected: true` at 99.9 % nonzero through the failed upload. Second attempt
+uploaded cleanly (rc=0) and the board rebooted into the new image on its own.
+
+### Build provenance
+
+| What | Where | sha256 |
+|---|---|---|
+| **Image (staged on the Pi)** | `/home/pigpulse/ota/firmware-20261218a.bin` | `bae8f5d6d7d6c4586e1bd306e1d8194465c41dba170c8d8ea5796230bb7898fa` |
+| **Archived image** | `known-good-20261221-otaguard/bin/firmware-20261218a.bin` | `bae8f5d6…` |
+| Source | `known-good-20261221-otaguard/src/` (ino + backoff_queue.h + platformio.ini) | — |
+| **Rollback image (previous live)** | `/home/pigpulse/ota/firmware-otaguard-20261118c.bin` | `d5543f14006caef50bee9c8bb8e928777623b417d119890d71f99630ae2a050c` |
+
+Build: espressif32 7.0.1 / Arduino 2.0.17, `board_upload.flash_size = 4MB`.
+
+---
+
 ## 2026-11-13 — shtfinal — the SHT45 bus fault is PHYSICAL (hypothesis tested and rejected)
 
 **STATUS: FLASHED AND VERIFIED — 2026-11-13.** This is the build on the board.
