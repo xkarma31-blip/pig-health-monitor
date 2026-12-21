@@ -291,49 +291,11 @@ export function pbSubscribeRealtime(
   collection: string,
   cb: (e: PBRealtimeEvent) => void
 ): () => void {
-  // Web: true EventSource
-  if (Platform.OS === 'web' && typeof window !== 'undefined' && 'EventSource' in window) {
-    const base = resolveBaseUrls()[0] ?? '';
-    const es = new EventSource(`${base}/api/realtime`);
-    const subscribe = (clientId: string) => {
-      fetch(`${base}/api/realtime`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ clientId, subscriptions: [collection] }),
-      }).catch(() => {
-        /* subscription failure degrades to the caller's own polling */
-      });
-    };
-    es.onmessage = (msg) => {
-      try {
-        const data = JSON.parse(msg.data);
-        // Handshake: PB_CONNECT carries the clientId the subscription
-        // POST must reference. It fires once per connection, including
-        // every auto-reconnect — each connection must be (re)subscribed,
-        // because the server tracks subscriptions per clientId.
-        if (data.clientId && !data.record && !data.action) {
-          subscribe(String(data.clientId));
-          return;
-        }
-        if (data.record && data.record.collectionName === collection) cb(data as PBRealtimeEvent);
-        else if (data.collectionName === collection) cb(data as PBRealtimeEvent);
-      } catch {
-        /* ignore malformed frames */
-      }
-    };
-    es.onerror = () => {
-      /* EventSource reconnects by itself; the next PB_CONNECT re-triggers
-         the subscription POST for the new connection. */
-    };
-    return () => {
-      es.close();
-    };
-  }
-
-  // Native: poll for new records (no EventSource on RN)
-  let lastTs = 0;
   let cancelled = false;
   let timer: ReturnType<typeof setInterval> | null = null;
+  // Cursor for the polling fallback (native always polls; web falls back to
+  // it when the deployment has no realtime route).
+  let lastTs = 0;
   const poll = async () => {
     try {
       const { items } = await pbList(collection, { sort: '-created', perPage: 5 });
@@ -359,8 +321,63 @@ export function pbSubscribeRealtime(
       /* network error: keep polling, caller surfaces via its own status */
     }
   };
-  poll();
-  timer = setInterval(poll, 3000);
+  const startPolling = () => {
+    if (timer || cancelled) return;
+    void poll();
+    timer = setInterval(() => void poll(), 3000);
+  };
+
+  // Web: true EventSource when the deployment actually serves /api/realtime.
+  if (Platform.OS === 'web' && typeof window !== 'undefined' && 'EventSource' in window) {
+    const base = resolveBaseUrls()[0] ?? '';
+    let es: EventSource | null = new EventSource(`${base}/api/realtime`);
+    let handshake = false;
+    const subscribe = (clientId: string) => {
+      fetch(`${base}/api/realtime`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clientId, subscriptions: [collection] }),
+      }).catch(() => {
+        /* subscription failure degrades to the caller's own polling */
+      });
+    };
+    es.onmessage = (msg) => {
+      try {
+        const data = JSON.parse(msg.data);
+        // Handshake: PB_CONNECT carries the clientId the subscription
+        // POST must reference. It fires once per connection, including
+        // every auto-reconnect — each connection must be (re)subscribed,
+        // because the server tracks subscriptions per clientId.
+        if (data.clientId && !data.record && !data.action) {
+          handshake = true;
+          subscribe(String(data.clientId));
+          return;
+        }
+        if (data.record && data.record.collectionName === collection) cb(data as PBRealtimeEvent);
+        else if (data.collectionName === collection) cb(data as PBRealtimeEvent);
+      } catch {
+        /* ignore malformed frames */
+      }
+    };
+    es.onerror = () => {
+      // No PB_CONNECT ever arrived: this deployment has no realtime route
+      // (the public bridge is read-only). Poll instead of retrying a 404
+      // forever. After a working handshake, EventSource's own reconnect is
+      // enough and the next PB_CONNECT re-subscribes.
+      if (!handshake) {
+        es?.close();
+        es = null;
+        startPolling();
+      }
+    };
+    return () => {
+      cancelled = true;
+      es?.close();
+      if (timer) clearInterval(timer);
+    };
+  }
+
+  startPolling();
   return () => {
     cancelled = true;
     if (timer) clearInterval(timer);
@@ -378,7 +395,7 @@ export async function subscribeTelemetryPB(
     cb(items[0] || null);
   } catch { cb(null); }
   return pbSubscribeRealtime('telemetry', (e) => {
-    if ((e.record as any).deviceId === _deviceId) cb(e.record);
+    if ((e.record as Record<string, unknown>).deviceId === _deviceId) cb(e.record);
   });
 }
 

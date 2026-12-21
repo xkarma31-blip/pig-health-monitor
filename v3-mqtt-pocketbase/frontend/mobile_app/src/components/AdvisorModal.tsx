@@ -257,10 +257,9 @@ export default function AdvisorModal({ visible, onClose }: { visible: boolean; o
         content: m.text,
       }));
 
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
     try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 8000);
-
       let apiUrl: string;
       if (Platform.OS === 'web') {
         apiUrl = API_URL ? `${API_URL}/api/chat` : '/api/chat';
@@ -280,17 +279,27 @@ export default function AdvisorModal({ visible, onClose }: { visible: boolean; o
         signal: controller.signal,
       });
 
-      clearTimeout(timeout);
-
       if (!response.ok) throw new Error(`API ${response.status}`);
 
       const data = await response.json();
-      setIsTyping(false);
+      if (typeof data?.reply !== 'string' || !data.reply.trim()) {
+        throw new Error('empty advisor reply');
+      }
       setMessages((prev) => [...prev, { role: 'advisor', text: data.reply }]);
     } catch {
-      setIsTyping(false);
+      // The built-in guide is useful, but it must never pass for a live AI
+      // answer: label the fallback explicitly.
       const localReply = getLocalResponse(userMessage);
-      setMessages((prev) => [...prev, { role: 'advisor', text: localReply }]);
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: 'advisor',
+          text: `${localReply}\n\n(Offline answer from the built-in guide — the advisor service could not be reached.)`,
+        },
+      ]);
+    } finally {
+      clearTimeout(timeout);
+      setIsTyping(false);
     }
   };
 

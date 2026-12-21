@@ -115,6 +115,14 @@ export default async function handler(req, res) {
     });
 
     if (!upstreamRes.ok) {
+      // 429 is actionable (back off) — collapsing it into 502 would hide it.
+      // Every other upstream failure stays a labelled 502 without leaking
+      // internals to the browser.
+      if (upstreamRes.status === 429) {
+        const retry = upstreamRes.headers.get('retry-after');
+        if (retry) res.setHeader('Retry-After', retry);
+        return fail(res, 429, 'upstream rate limited');
+      }
       return fail(res, 502, `upstream returned ${upstreamRes.status}`);
     }
 

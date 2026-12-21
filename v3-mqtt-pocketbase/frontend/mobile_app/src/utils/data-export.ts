@@ -7,6 +7,7 @@
 
 import { Platform, Share } from 'react-native';
 import { pbList } from './pocketbase';
+import { csvCell } from './csv';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -23,16 +24,6 @@ function formatEpoch(value: unknown): string {
   } catch {
     return '';
   }
-}
-
-/** Escape a CSV cell: wrap in quotes if it contains commas, quotes, or newlines. */
-function csvCell(value: unknown): string {
-  if (value == null) return '';
-  const s = String(value);
-  if (s.includes(',') || s.includes('"') || s.includes('\n') || s.includes('\r')) {
-    return `"${s.replace(/"/g, '""')}"`;
-  }
-  return s;
 }
 
 /** Convert an array of records to a CSV string with the given column order. */
@@ -78,12 +69,16 @@ export async function fetchAllAlerts(filter?: string): Promise<Record<string, un
   return all;
 }
 
-/** Fetch telemetry, capped at 5000 rows (10 pages × 500). */
+/**
+ * Fetch telemetry, capped at 5000 rows (50 pages × 100). 100 is the public
+ * proxy's per-page clamp, so the same page count means the same cap on web and
+ * native. Callers disclose that the export is bounded.
+ */
 export async function fetchAllTelemetry(filter?: string): Promise<Record<string, unknown>[]> {
   const all: Record<string, unknown>[] = [];
-  const perPage = 500;
+  const perPage = 100;
   let page = 1;
-  const maxPages = 10;
+  const maxPages = 50;
   while (page <= maxPages) {
     const result = await pbList('telemetry', {
       sort: '-timestamp',
@@ -253,7 +248,8 @@ function triggerWebDownload(content: string, filename: string, mimeType: string)
   a.href = url;
   a.download = filename;
   a.click();
-  URL.revokeObjectURL(url);
+  // Revoking synchronously can cancel the download in some browsers.
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /** Share a text/CSV payload via the platform share sheet, clipboard, or download. */
@@ -280,7 +276,9 @@ export async function shareData(
         /* clipboard blocked */
       }
     }
-    triggerWebDownload(content, filename || `${title}.txt`, 'text/plain');
+    const fallbackName = filename || `${title}.txt`;
+    const mime = fallbackName.toLowerCase().endsWith('.csv') ? 'text/csv;charset=utf-8' : 'text/plain;charset=utf-8';
+    triggerWebDownload(content, fallbackName, mime);
   } else {
     // Native: OS share sheet
     await Share.share({ title, message: content });

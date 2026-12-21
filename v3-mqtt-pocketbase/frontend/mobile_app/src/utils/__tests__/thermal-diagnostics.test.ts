@@ -35,6 +35,7 @@ expectMatch(explainThermalFrameError('frame-too-small:767'), /768.*767|767.*768/
 
 // An unresolved console base must be named explicitly.
 expectMatch(explainThermalFrameError('no-base'), /no Pi console configured/i, 'no-base reason');
+expectMatch(explainThermalFrameError('pi-error:sensor read failed'), /sensor read failed/i, 'pi error detail');
 
 // A dangerous verdict must be relabelled as a screening signal.
 expectEq(screeningLabel('FEVER'), 'ELEVATED SURFACE — SCREENING ONLY', 'fever label');

@@ -19,6 +19,7 @@ import { cacheGet, cacheSet } from '../../utils/storage-cache';
 import { ensureNotificationPermission, notifyAlert } from '../../utils/notifications';
 import { telemetryTime } from '../../utils/telemetry-time';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
+import { useAuth } from '../../hooks/useAuth';
 import { mapAlert, typeDisplay, type AlertItem, type AlertKind } from '../../utils/alert-record';
 import { AlertDetail } from '../../components/AlertDetail';
 import { CCTV_ENABLED } from '../../utils/feature-flags';
@@ -174,12 +175,14 @@ function FilterChip({
 type AlertCardProps = {
   item: EventItem;
   resolving: boolean;
+  /** False on the read-only web build (no write path exists there). */
+  canResolve: boolean;
   onOpen: (raw: Record<string, unknown>) => void;
   onResolve: (id: string) => void | Promise<void>;
 };
 
 /** One alert. Memoized: a keystroke in the search box redraws only the cards whose content changed. */
-const AlertCard = memo(function AlertCard({ item, resolving, onOpen, onResolve }: AlertCardProps) {
+const AlertCard = memo(function AlertCard({ item, resolving, canResolve, onOpen, onResolve }: AlertCardProps) {
   const theme = useTheme();
   const { colors, spacing, radius, typography } = theme;
   const glyphColor = (status: Status) => statusColor(colors, status).fg;
@@ -303,8 +306,13 @@ const AlertCard = memo(function AlertCard({ item, resolving, onOpen, onResolve }
             accessibilityLabel="Alert capture frame"
           />
         ) : null}
-        {/* Resolve button */}
-        {!item.resolved ? (
+        {/* Resolve button — the web build has no write path, so it says so
+            instead of offering a button that always fails. */}
+        {!item.resolved && !canResolve ? (
+          <Text style={[typography.bodySmall, { color: readableSecondary(theme), marginTop: spacing.md, fontSize: 16 }]}>
+            Acknowledge this alert in the PigPulse mobile app.
+          </Text>
+        ) : !item.resolved ? (
           <Pressable
             onPress={(e) => {
               e.stopPropagation?.();
@@ -356,6 +364,7 @@ function AlertsScreen() {
   const theme = useTheme();
   const { colors, spacing, radius, typography } = theme;
   const tier = useBreakpoint();
+  const { user } = useAuth();
 
   // Core state
   const [query, setQuery] = useState('');
@@ -602,7 +611,7 @@ function AlertsScreen() {
         await pbUpdate('alerts', alertId, {
           resolved: true,
           resolvedAt: Math.floor(Date.now() / 1000),
-          resolvedBy: 'app-user',
+          resolvedBy: user?.email || user?.id || 'app-user',
         });
         setEvents((prev) =>
           prev.map((e) =>
@@ -619,7 +628,7 @@ function AlertsScreen() {
       }
       setResolving(null);
     },
-    [resolving],
+    [resolving, user],
   );
 
   // Export handlers
@@ -1111,6 +1120,7 @@ function AlertsScreen() {
               <AlertCard
                 item={item}
                 resolving={resolving === item.id}
+                canResolve={Platform.OS !== 'web'}
                 onOpen={setDetail}
                 onResolve={handleResolve}
               />

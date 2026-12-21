@@ -38,17 +38,17 @@ export default function TabLayout() {
   }, []);
 
   const toggleSidebar = () => {
-    setCollapsed((c) => {
-      const next = !c;
-      try {
-        if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
-          localStorage.setItem(SIDEBAR_KEY, next ? '1' : '0');
-        } else {
-          AsyncStorage.setItem(SIDEBAR_KEY, next ? '1' : '0').catch(() => {});
-        }
-      } catch { /* ignore storage failures */ }
-      return next;
-    });
+    const next = !collapsed;
+    setCollapsed(next);
+    // Persist outside the state updater: updaters must stay pure (React may
+    // invoke them more than once), and a failed write is never fatal.
+    try {
+      if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
+        localStorage.setItem(SIDEBAR_KEY, next ? '1' : '0');
+      } else {
+        void AsyncStorage.setItem(SIDEBAR_KEY, next ? '1' : '0').catch(() => {});
+      }
+    } catch { /* ignore storage failures */ }
   };
 
   const railWidth = collapsed ? SIDEBAR_RAIL_WIDTH : SIDEBAR_WIDTH;

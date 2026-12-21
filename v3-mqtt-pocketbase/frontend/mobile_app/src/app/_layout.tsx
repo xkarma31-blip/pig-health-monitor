@@ -32,18 +32,22 @@ function RootInner({ children }: { children: React.ReactNode }) {
   useWidgetSync(mode, Platform.OS);
 
   useEffect(() => {
+    let alive = true;
     const initializeApp = async () => {
       try {
         await initSounds();
         await initHaptics();
-        setIsLoading(false);
       } catch (error) {
         console.error('Failed to initialize app:', error);
-        setIsLoading(false);
+      } finally {
+        if (alive) setIsLoading(false);
       }
     };
 
-    initializeApp();
+    void initializeApp();
+    return () => {
+      alive = false;
+    };
   }, []);
 
   const openAdvisor = useCallback(() => {
@@ -61,11 +65,8 @@ function RootInner({ children }: { children: React.ReactNode }) {
   };
 
   if (isLoading) {
-    return (
-      <ThemeProvider>
-        <LoadingFallback message="Initializing application..." />
-      </ThemeProvider>
-    );
+    // Already inside the root ThemeProvider — no second provider here.
+    return <LoadingFallback message="Initializing application..." />;
   }
 
   return (

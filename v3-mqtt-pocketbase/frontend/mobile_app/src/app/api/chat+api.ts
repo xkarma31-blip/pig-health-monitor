@@ -4,13 +4,30 @@
  * Parity port of api/chat.js (Vercel). Advisor proxy with the same provider
  * priority (Groq → Gemini → SiliconFlow → OpenRouter) and offline fallback.
  */
+// CORS is a browser capability advertisement, not access control: the route is
+// reachable directly regardless. No cookies/credentials are used, so the
+// invalid `Allow-Credentials: true` + wildcard combination is gone, and only
+// the method this route actually implements is advertised.
 const CORS = {
-  'Access-Control-Allow-Credentials': 'true',
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET,OPTIONS,PATCH,DELETE,POST,PUT',
-  'Access-Control-Allow-Headers':
-    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Accept, X-Requested-With',
 };
+
+/** Bounded chat history: strip client-supplied system/tool roles and cap size. */
+function safeMessages(raw: unknown): { role: 'user' | 'assistant'; content: string }[] {
+  if (!Array.isArray(raw)) return [];
+  const out: { role: 'user' | 'assistant'; content: string }[] = [];
+  for (const entry of raw.slice(-20)) {
+    if (!entry || typeof entry !== 'object') continue;
+    const rec = entry as Record<string, unknown>;
+    const role = rec.role;
+    const content = rec.content;
+    if ((role !== 'user' && role !== 'assistant') || typeof content !== 'string') continue;
+    out.push({ role, content: content.slice(0, 4000) });
+  }
+  return out;
+}
 
 function env(name: string): string {
   const v = process.env[name];
@@ -27,7 +44,19 @@ export async function OPTIONS() {
 
 export async function POST(request: Request): Promise<Response> {
   try {
-    const { messages, context } = await request.json();
+    const rawBody = await request.text();
+    // The advisor only needs a short conversation + farm context snapshot.
+    if (rawBody.length > 64_000) return json({ error: 'payload too large' }, 413);
+    let parsed: Record<string, unknown>;
+    try {
+      parsed = JSON.parse(rawBody) as Record<string, unknown>;
+    } catch {
+      return json({ error: 'invalid JSON body' }, 400);
+    }
+    const messages = safeMessages(parsed.messages);
+    const context = (parsed.context && typeof parsed.context === 'object'
+      ? parsed.context
+      : {}) as Record<string, unknown>;
 
     const GROQ_API_KEY = env('GROQ_API_KEY_PIGPULSE') || env('GROQ_API_KEY');
     const OPENROUTER_API_KEY = env('OPENROUTER_API_KEY');
@@ -40,28 +69,41 @@ export async function POST(request: Request): Promise<Response> {
       }, 200);
     }
 
-    const hasLiveData = context && (context.sensors || context.recentAlerts || context.roster);
+    const sensors = Array.isArray(context.sensors) ? context.sensors : [];
+    const recentAlerts = Array.isArray(context.recentAlerts) ? context.recentAlerts : [];
+    const roster = Array.isArray(context.roster) ? context.roster : [];
+    const hasLiveData = sensors.length > 0 || recentAlerts.length > 0 || roster.length > 0;
     let dataSection = '';
     if (hasLiveData) {
       dataSection += '\n\n=== LIVE FARM DATA ===';
-      if (context.sensors?.length) {
+      if (sensors.length) {
         dataSection += '\n\nSENSOR READINGS:';
-        context.sensors.forEach((s: any) => {
-          dataSection += `\n- ${s.label}: ${s.value}${s.unit} [Status: ${s.status}] (last updated: ${s.lastUpdated})`;
-        });
+        for (const raw of sensors) {
+          const s = (raw ?? {}) as Record<string, unknown>;
+          dataSection += `\n- ${String(s.label ?? 'sensor')}: ${String(s.value ?? '?')}${String(s.unit ?? '')} [Status: ${String(s.status ?? 'unknown')}] (last updated: ${String(s.lastUpdated ?? 'unknown')})`;
+        }
       }
-      if (context.recentAlerts?.length) {
+      if (recentAlerts.length) {
         dataSection += '\n\nACTIVE ALERTS:';
-        context.recentAlerts.forEach((a: any) => {
-          dataSection += `\n- [${a.severity}] ${a.type}: ${a.message} (device: ${a.deviceId})`;
-        });
+        for (const raw of recentAlerts) {
+          const a = (raw ?? {}) as Record<string, unknown>;
+          dataSection += `\n- [${String(a.severity ?? '?')}] ${String(a.type ?? '?')}: ${String(a.message ?? '')} (device: ${String(a.deviceId ?? '?')})`;
+        }
       }
-      if (context.roster?.length) {
+      if (roster.length) {
         dataSection += '\n\nPIG ROSTER:';
-        context.roster.forEach((p: any) => {
-          const tags = p.tags?.length ? ` [Tags: ${p.tags.join(', ')}]` : '';
-          dataSection += `\n- ${p.name}: ${p.healthStatus}${tags} (last seen: ${p.lastSeen})`;
-        });
+        for (const raw of roster) {
+          const p = (raw ?? {}) as Record<string, unknown>;
+          // tags is a JSON object in the live collection ({ breed, age }).
+          const tagText =
+            p.tags && typeof p.tags === 'object'
+              ? Object.entries(p.tags as Record<string, unknown>)
+                  .map(([k, v]) => `${k}=${String(v)}`)
+                  .join(', ')
+              : '';
+          const tags = tagText ? ` [Tags: ${tagText}]` : '';
+          dataSection += `\n- ${String(p.name ?? 'pig')}: ${String(p.healthStatus ?? 'unknown')}${tags} (last seen: ${String(p.lastSeen ?? 'unknown')})`;
+        }
       }
       dataSection += '\n\n=== END LIVE DATA ===';
     }
@@ -110,10 +152,12 @@ RESPONSE RULES:
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model,
-        messages: [systemPrompt, ...(messages || [])],
+        messages: [systemPrompt, ...messages],
         max_tokens: 600,
         temperature: 0.3,
       }),
+      // A hung provider must not hold the request open forever.
+      signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined,
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error?.message || 'Failed to fetch from AI Provider');

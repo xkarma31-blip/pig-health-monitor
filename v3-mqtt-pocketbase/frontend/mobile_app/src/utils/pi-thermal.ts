@@ -10,7 +10,7 @@
  *   1. EXPO_PUBLIC_PI_THERMAL_URL — explicit override (bench / power users)
  *   2. derived from the SAME selected PocketBase source → https://<host>:8080
  *      (a phone on the PigPulse WiFi has the Pi's LAN IP saved as its PB URL)
- *   3. null → no live fetch; callers keep the clearly-labeled simulation.
+ *   3. null → no live fetch; callers show an explicit no-frame state.
  * There is NO implicit hosted bridge: native never calls the Vercel deployment.
  * Web is always same-origin (`/api/pi`) — a stale saved native host is ignored.
  */
@@ -22,6 +22,10 @@ import { PB_HOTSPOT_URL, resolveSelectedSource, setAccessConfig } from './pocket
 
 export interface PiFrameData {
   ok?: boolean;
+  /** Present when `ok === false`: the console's own failure reason. */
+  error?: string;
+  /** Operator-facing diagnostic detail when the sensor read failed. */
+  diag?: Record<string, unknown>;
   frame?: number;
   fps?: number;
   readMs?: number;
@@ -30,6 +34,8 @@ export interface PiFrameData {
   avg: number;
   center: number;
   center4?: number;
+  /** Alias the console also publishes (snake_case on the wire). */
+  center_compensated?: number;
   centerCompensated?: number;
   hotspot: number;
   hotspotX: number;

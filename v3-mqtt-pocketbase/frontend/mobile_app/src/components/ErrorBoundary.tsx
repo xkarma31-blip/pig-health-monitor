@@ -1,6 +1,7 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { router } from 'expo-router';
 
 interface Props {
   children: ReactNode;
@@ -103,8 +104,12 @@ export class ErrorBoundary extends Component<Props, State> {
               <TouchableOpacity
                 style={[styles.button, styles.homeButton]}
                 onPress={() => {
-                  if (typeof window !== 'undefined') {
-                    window.location.href = '/';
+                  // Works on native too; the browser fallback covers a failure
+                  // before the router is mounted.
+                  try {
+                    router.replace('/');
+                  } catch {
+                    if (typeof window !== 'undefined') window.location.href = '/';
                   }
                 }}
                 accessibilityRole="button"

@@ -12,8 +12,8 @@
  *      channel (works wherever PocketBase does). Stats only — no pixels.
  *
  * `live` means a console frame arrived within the freshness window; `pbFresh`
- * means a PocketBase stats row did. Callers render the labeled simulation only
- * when neither is available.
+ * means a PocketBase stats row did. When neither is available callers show an
+ * explicit no-frame/no-reading state with the concrete reason.
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -176,6 +176,14 @@ export function usePiThermal(options: PiThermalOptions = {}): PiThermalSnapshot 
         if (!alive) return;
         if (!data) {
           setFrameError('fetch-failed');
+          return;
+        }
+        if (data.ok === false) {
+          // The console answered with its own honest failure (sensor read
+          // error, not ready). Keep the Pi's reason instead of pretending the
+          // frame was merely too small.
+          const detail = typeof data.error === 'string' ? data.error.trim().slice(0, 120) : '';
+          setFrameError(detail ? `pi-error:${detail}` : 'fetch-failed');
           return;
         }
         if (!Array.isArray(data.pixels) || data.pixels.length < 768) {

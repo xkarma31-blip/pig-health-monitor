@@ -20,6 +20,9 @@ export function explainThermalFrameError(code: ThermalFrameErrorCode | null): st
   if (code === 'fetch-failed') return 'Pi console unreachable — check Pi power and PigPulse Wi-Fi';
   const small = /^frame-too-small:(\d+)$/.exec(code);
   if (small) return `expected 768 pixels, got ${small[1]}`;
+  if (code.startsWith('pi-error:')) {
+    return `Pi console reported: ${code.slice('pi-error:'.length) || 'sensor read failed'}`;
+  }
   return `frame rejected (${code})`;
 }
 

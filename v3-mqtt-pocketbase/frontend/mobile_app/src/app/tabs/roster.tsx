@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Animated,
   Modal,
+  Platform,
   ScrollView,
   Text,
   TextInput,
@@ -256,7 +257,10 @@ export default function RosterScreen() {
     [herd],
   );
 
-  const canEnroll = Boolean(user && !user.admin);
+  // The deployed web build only has the read-only bridge: there is no write
+  // path, so enrollment is offered on native only.
+  const web = Platform.OS === 'web';
+  const canEnroll = Boolean(user && !user.admin && !web);
 
   const bounce = () => {
     scale.setValue(1);
@@ -352,22 +356,26 @@ export default function RosterScreen() {
           ]}
         >
           <Text style={[typography.bodySmall, { color: readableSecondary(theme), fontSize: 16, lineHeight: 22 }]}>
-            {user?.admin
-              ? 'Admin sessions are read-only on the roster. Sign in with an end-user account to enroll pigs.'
-              : 'Guest mode is read-only. Sign in with an end-user account to enroll pigs.'}
+            {web
+              ? 'Enrolling is available in the PigPulse mobile app. This web view is read-only.'
+              : user?.admin
+                ? 'Admin sessions are read-only on the roster. Sign in with an end-user account to enroll pigs.'
+                : 'Guest mode is read-only. Sign in with an end-user account to enroll pigs.'}
           </Text>
-          <View style={{ marginTop: spacing.sm, alignSelf: 'flex-start' }}>
-            <ActionButton
-              variant="secondary"
-              onPress={() => {
-                playSound('tap');
-                router.push('/login?role=user');
-              }}
-              accessibilityLabel={user?.admin ? 'Sign in as end-user' : 'Sign in to enroll pigs'}
-            >
-              {user?.admin ? 'Sign in as end-user' : 'Sign in'}
-            </ActionButton>
-          </View>
+          {!web ? (
+            <View style={{ marginTop: spacing.sm, alignSelf: 'flex-start' }}>
+              <ActionButton
+                variant="secondary"
+                onPress={() => {
+                  playSound('tap');
+                  router.push('/login?role=user');
+                }}
+                accessibilityLabel={user?.admin ? 'Sign in as end-user' : 'Sign in to enroll pigs'}
+              >
+                {user?.admin ? 'Sign in as end-user' : 'Sign in'}
+              </ActionButton>
+            </View>
+          ) : null}
         </View>
       )}
 
