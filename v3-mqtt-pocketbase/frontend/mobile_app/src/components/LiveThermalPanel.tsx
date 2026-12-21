@@ -5,6 +5,7 @@ import { useTheme } from '../theme';
 import { ThermalLiveView } from './ThermalLiveView';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 import type { PiThermalSnapshot } from '../hooks/usePiThermal';
+import { ambientFreshnessView, type AmbientTone } from '../utils/ambient-freshness';
 import { usePiCctv } from '../hooks/usePiCctv';
 import { ironRgb } from '../utils/thermal-palette';
 import { telemetryTime } from '../utils/telemetry-time';
@@ -871,35 +872,77 @@ export function LiveThermalPanel({ pi }: { pi: PiThermalSnapshot }) {
     </View>
   ) : null;
 
-  const ambientBlock = ambient ? (
+  // Ambient freshness: badge + age + source. Handles both the 2026-12-18
+  // labelled payload and older consoles (flat keys only) without crashing.
+  const ambientView = ambient ? ambientFreshnessView(ambient) : null;
+  const ambientTone = (tone: AmbientTone): { fg: string; bg: string } => {
+    switch (tone) {
+      case 'live': return { fg: colors.healthy, bg: colors.healthySoft };
+      case 'stale':
+      case 'retained': return { fg: colors.watch, bg: colors.watchSoft };
+      case 'offline': return { fg: colors.alert, bg: colors.alertSoft };
+      case 'nodata':
+      default: return { fg: colors.textSecondary, bg: colors.surfaceVariant };
+    }
+  };
+
+  const ambientBlock = ambientView ? (
     <View style={{ paddingHorizontal: spacing.lg, marginTop: spacing.xl }}>
       <Text style={[typography.caption, { color: colors.textMuted, marginBottom: spacing.sm }]}>
         BARN AMBIENT — SHT45 (ESP32-S3)
       </Text>
       <View
+        accessibilityLabel={`Barn ambient ${ambientView.badge}. Temperature ${
+          ambientView.temperature != null ? `${ambientView.temperature.toFixed(1)} degrees Celsius` : 'unavailable'
+        }, humidity ${
+          ambientView.humidity != null ? `${ambientView.humidity.toFixed(1)} percent` : 'unavailable'
+        }. ${ambientView.summary}`}
         style={[
           styles.wideCard,
           { backgroundColor: colors.surface, borderColor: colors.divider, borderRadius: radius.lg, padding: spacing.md },
         ]}
       >
-        <View style={{ flexDirection: 'row' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm }}>
+          <View
+            style={{
+              backgroundColor: ambientTone(ambientView.tone).bg,
+              borderRadius: radius.pill,
+              paddingHorizontal: 9,
+              paddingVertical: 3,
+            }}
+          >
+            <Text style={[typography.label, { color: ambientTone(ambientView.tone).fg }]}>
+              {ambientView.badge}
+            </Text>
+          </View>
+          <Text style={[typography.bodySmall, { color: colors.textMuted, fontSize: 12 }]}>
+            {ambientView.ageLabel}
+          </Text>
+        </View>
+        <View style={{ flexDirection: 'row', marginTop: spacing.sm }}>
           <View style={{ flex: 1 }}>
-            <Text style={[typography.stat, { color: colors.textPrimary, fontSize: 22 }]}>
-              {fmtC(ambient.temperature)}
+            <Text style={[
+              typography.stat,
+              { color: colors.textPrimary, fontSize: 22,
+                opacity: ambientView.live ? 1 : 0.65,   // dim when not live
+              }]}>
+              {fmtC(ambientView.temperature)}
             </Text>
             <Text style={[typography.caption, { color: colors.textMuted, marginTop: 2 }]}>BARN TEMP</Text>
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={[typography.stat, { color: colors.textPrimary, fontSize: 22 }]}>
-              {typeof ambient.humidity === 'number' ? `${ambient.humidity.toFixed(1)}%` : '—'}
+            <Text style={[
+              typography.stat,
+              { color: colors.textPrimary, fontSize: 22,
+                opacity: ambientView.live ? 1 : 0.65,   // dim when not live
+              }]}>
+              {ambientView.humidity != null ? `${ambientView.humidity.toFixed(1)}%` : '—'}
             </Text>
             <Text style={[typography.caption, { color: colors.textMuted, marginTop: 2 }]}>HUMIDITY</Text>
           </View>
         </View>
         <Text style={[typography.bodySmall, { color: colors.textMuted, marginTop: spacing.sm, fontSize: 12 }]}>
-          {`${ambient.state ?? 'unknown'} · last ambient ${
-            ambient.ageS != null ? Math.max(0, ambient.ageS).toFixed(0) : '—'
-          }s ago · ${ambient.mqttConnected ? 'MQTT ok' : 'MQTT down'}`}
+          {ambientView.summary}
         </Text>
       </View>
     </View>

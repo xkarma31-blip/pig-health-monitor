@@ -46,15 +46,51 @@ export interface PiFrameData {
   ts?: number;
 }
 
+export interface PiAmbientInfo {
+  value: number | null;
+  ageS: number | null;
+  state: string;
+  source: string;
+  isLive: boolean;
+}
+
+export interface PiAmbientFreshness {
+  state: string;
+  stateReason: string | null;
+  ageS: number | null;
+  live: boolean;
+  source: string;
+  updatedAtMs: number | null;
+  thresholds?: { liveS: number; offlineS: number };
+}
+
+/**
+ * `/ambient` payload. The 2026-12-18 freshness contract adds the labelled
+ * `*Info` objects + top-level `freshness` block and nulls the legacy flat
+ * keys when not live. Older consoles omit them — every new field is optional
+ * so the app renders both shapes honestly (see utils/ambient-freshness.ts).
+ */
 export interface PiAmbientData {
   ok?: boolean;
+  isLive?: boolean;
   state?: string;
   device?: string;
   micOnline?: boolean;
-  temperature: number;
-  humidity: number;
-  ageS?: number;
+  temperature?: number | null;      // LEGACY flat key: null when not live
+  humidity?: number | null;         // LEGACY flat key: null when not live
+  thi?: number | null;
+  thiClass?: string | null;
+  ageS?: number | null;
+  ambientAgeS?: number | null;
   mqttConnected?: boolean;
+
+  // Labelled objects — source of truth for stale-aware rendering.
+  temperatureInfo?: PiAmbientInfo;
+  humidityInfo?: PiAmbientInfo;
+  thiInfo?: PiAmbientInfo;
+
+  // Top-level freshness block.
+  freshness?: PiAmbientFreshness;
 }
 
 export interface PiEspStatus {
