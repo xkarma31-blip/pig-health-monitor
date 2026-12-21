@@ -93,7 +93,17 @@ async function authRequest(endpoint: string, body: Record<string, unknown>): Pro
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
-      if (!res.ok) throw new Error(`auth ${res.status}: ${await res.text()}`);
+      if (!res.ok) {
+        const raw = await res.text();
+        let detail = '';
+        try {
+          const body = JSON.parse(raw) as { message?: string };
+          detail = typeof body.message === 'string' ? body.message : '';
+        } catch {
+          /* HTML/plain error page — never show it to the user */
+        }
+        throw new Error(detail || `Sign-in failed (HTTP ${res.status})`);
+      }
       const data = (await res.json()) as {
         token: string;
         record?: Record<string, unknown>;

@@ -739,13 +739,20 @@ export function LiveThermalPanel({ pi }: { pi: PiThermalSnapshot }) {
     return { text, fg: colors.info, bg: colors.infoSoft };
   };
 
+  // A console that ANSWERED with an error (pi-error:…, frame-too-small:…) is
+  // online. Calling that "OFFLINE" blamed the network for a sensor fault.
+  const consoleAnswered = !!pi.frameError && !/^(fetch-failed|no-base)$/.test(pi.frameError);
   const sourceChip: Chip = liveFrame
     ? { text: '● LIVE — pi-thermal-01 · MLX90640 32×24', fg: colors.healthy, bg: colors.healthySoft }
     : pbMode
       ? { text: '● LIVE STATS', fg: colors.info, bg: colors.infoSoft }
       : staleStats
-        ? { text: `● OFFLINE — last reading ${agoLabel(pb?.timestamp, pi.now)}`, fg: colors.watch, bg: colors.watchSoft }
-        : { text: '● OFFLINE — barn unreachable', fg: colors.textSecondary, bg: colors.surfaceVariant };
+        ? consoleAnswered
+          ? { text: `● CONSOLE ONLINE — no frame · last reading ${agoLabel(pb?.timestamp, pi.now)}`, fg: colors.watch, bg: colors.watchSoft }
+          : { text: `● OFFLINE — last reading ${agoLabel(pb?.timestamp, pi.now)}`, fg: colors.watch, bg: colors.watchSoft }
+        : consoleAnswered
+          ? { text: '● CONSOLE ONLINE — no frame', fg: colors.watch, bg: colors.watchSoft }
+          : { text: '● OFFLINE — barn unreachable', fg: colors.textSecondary, bg: colors.surfaceVariant };
 
   // Tier-2 fallback must use the real pen temperature. The thermal guard
   // zeroes `temperature`/`bodyTemp`, so preferring `bodyTemp` here printed a
@@ -825,9 +832,11 @@ export function LiveThermalPanel({ pi }: { pi: PiThermalSnapshot }) {
           <Text
             style={[typography.bodySmall, { color: colors.textSecondary, textAlign: 'center', marginTop: spacing.sm, lineHeight: 20 }]}
           >
-            {pb
-              ? 'Live frames resume automatically when the barn network is reachable.'
-              : 'No frames from the Pi console and no recent readings. This screen retries automatically.'}
+            {pi.frameError?.startsWith('pi-error:')
+              ? 'The Pi console is reachable; frames resume when its thermal sensor produces them again.'
+              : pb
+                ? 'Live frames resume automatically when the barn network is reachable.'
+                : 'No frames from the Pi console and no recent readings. This screen retries automatically.'}
           </Text>
           {staleStats && pb ? (
             <Text style={[typography.bodySmall, { color: colors.textMuted, textAlign: 'center', marginTop: spacing.md }]}>

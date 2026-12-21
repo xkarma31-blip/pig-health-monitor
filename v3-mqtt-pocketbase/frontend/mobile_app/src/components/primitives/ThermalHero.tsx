@@ -163,7 +163,18 @@ function ThermalHeroImpl({
             {Platform.OS === 'web' ? <HeatCanvas rgb={rgb} /> : <HeatSvg rgb={rgb} />}
           </View>
         ) : (
-          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xl }}>
+          <View
+            style={{
+              flex: 1,
+              alignItems: 'center',
+              justifyContent: 'center',
+              paddingHorizontal: spacing.xl,
+              // Reserve the bottom overlay's band (hero value + device label),
+              // otherwise the centered placeholder text collides with it on
+              // short phone-width tiles.
+              paddingBottom: 84,
+            }}
+          >
             <View
               style={{
                 width: ICON_BOX,

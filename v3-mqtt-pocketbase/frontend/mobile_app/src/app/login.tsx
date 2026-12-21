@@ -230,11 +230,11 @@ export default function LoginScreen() {
           </View>
         )}
 
-        {!isWeb && (
-          <Text style={[typography.footnote, styles.centered, { color: readableSecondary(theme), marginTop: spacing.sm }]}>
-            Self-hosted PocketBase auth.
-          </Text>
-        )}
+        <Text style={[typography.footnote, styles.centered, { color: readableSecondary(theme), marginTop: spacing.sm }]}>
+          {isWeb
+            ? 'Web sign-in requires a directly reachable PocketBase. The public web deployment is read-only.'
+            : 'Self-hosted PocketBase auth.'}
+        </Text>
       </View>
     </ScrollView>
   );

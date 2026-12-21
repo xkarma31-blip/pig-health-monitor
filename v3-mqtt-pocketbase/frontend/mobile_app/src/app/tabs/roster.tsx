@@ -42,8 +42,13 @@ type Pig = {
 type LoadState = 'loading' | 'ready' | 'error';
 
 function formatEnrolled(value: unknown): string {
-  const ts = typeof value === 'number' ? value : Date.parse(String(value ?? ''));
-  if (!Number.isFinite(ts)) return 'Recently enrolled';
+  // PocketBase datetimes are "YYYY-MM-DD HH:MM:SS.sssZ" (space, not T), which
+  // Date.parse rejects in some engines; numeric timestamps may be s or ms.
+  const ts =
+    typeof value === 'number'
+      ? (value > 1e12 ? value : value * 1000)
+      : Date.parse(String(value ?? '').replace(' ', 'T'));
+  if (!Number.isFinite(ts)) return 'Enrollment date unavailable';
   return `Enrolled ${new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
 }
 

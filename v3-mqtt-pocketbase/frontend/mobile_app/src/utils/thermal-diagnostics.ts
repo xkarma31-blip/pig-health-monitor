@@ -52,7 +52,13 @@ export interface ThermalSubtitleInput {
 /** Shared header subtitle; `ago` is supplied by the UI so this stays pure. */
 export function thermalSubtitle(input: ThermalSubtitleInput): string {
   if (input.live && input.frame) return 'Live barn thermal — pi-thermal-01';
-  if (input.frameError) return `No live frames — ${explainThermalFrameError(input.frameError)}`;
+  if (input.frameError) {
+    // The full Pi reason is shown on the frame card; repeating the whole
+    // paragraph in the header made the screen a wall of the same text.
+    return input.frameError.startsWith('pi-error:')
+      ? 'No live frames — Pi console reported a sensor error'
+      : `No live frames — ${explainThermalFrameError(input.frameError)}`;
+  }
   if (input.pbFresh && input.pbStats) return 'Live readings — camera frames unavailable';
   if (input.pbStats) return `No live frames — last reading ${input.ago ?? 'at an unknown time'}`;
   return 'No live data — barn offline';

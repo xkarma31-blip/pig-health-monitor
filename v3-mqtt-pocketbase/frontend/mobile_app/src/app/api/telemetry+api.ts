@@ -52,7 +52,14 @@ async function handle(request: Request): Promise<Response> {
       headers: { 'X-PigPulse-Key': key, Accept: 'application/json' },
       signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined,
     });
-    if (!upstreamRes.ok) return fail(`upstream returned ${upstreamRes.status}`, 502);
+    if (!upstreamRes.ok) {
+      // 429 is actionable (back off) — collapsing it into 502 would hide it.
+      if (upstreamRes.status === 429) {
+        const retry = upstreamRes.headers.get('retry-after');
+        return fail('upstream rate limited', 429, retry ? { 'Retry-After': retry } : {});
+      }
+      return fail(`upstream returned ${upstreamRes.status}`, 502);
+    }
     const payload = await upstreamRes.json();
     return Response.json(payload, {
       status: 200,

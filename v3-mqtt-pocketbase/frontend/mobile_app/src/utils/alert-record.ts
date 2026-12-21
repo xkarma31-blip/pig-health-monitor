@@ -81,7 +81,7 @@ const STATUS_LABEL: Record<AlertStatus, string> = {
 };
 
 /** Device/system tokens win over sound/thermal so MIC_DISCONNECTED is not thermal. */
-const SYSTEM_RE = /(mic[_-]?disconnect|disconnect|offline|unavailable|fault|failure|system|device|node|power|error)/;
+const SYSTEM_RE = /(mic[_-]?(?:disconnect|recover)|disconnect|offline|unavailable|fault|failure|system|device|node|power|error)/;
 const SOUND_RE = /(sound|audio|acoustic|cough|squeal|respir|noise)/;
 const THERMAL_RE = /(thermal|temperature|temp|fever|heat)/;
 

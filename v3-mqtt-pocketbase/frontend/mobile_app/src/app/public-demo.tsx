@@ -90,7 +90,9 @@ export default function PublicDemoScreen() {
     if (t.ok) {
       okCount++;
       const rows = t.data.items ?? [];
-      setThermal(rows.find((r) => r.deviceId === 'pi-thermal-01') ?? rows[0] ?? null);
+      // Only the thermal rig's own row describes the thermal scene; falling
+      // back to rows[0] could label a mic row as a temperature.
+      setThermal(rows.find((r) => r.deviceId === 'pi-thermal-01') ?? null);
     }
     if (a.ok) {
       okCount++;
@@ -142,6 +144,12 @@ export default function PublicDemoScreen() {
 
   const live = esp?.connected === true;
   const pct = Number(esp?.nonzeroPct ?? 0);
+  // A stored 0 is "field absent", not a reading: the thermal bridge zeroes
+  // temperature/bodyTemp and a failed frame has no centre at all.
+  const pos = (v: unknown): number | undefined => {
+    const n = Number(v);
+    return Number.isFinite(n) && n > 0 ? n : undefined;
+  };
   const coughActive = cough?.enabled === true && !!cough.aggregate;
   const verdict = cough?.aggregate?.verdict ?? '—';
   const windows = cough?.aggregate?.windows ?? 0;
@@ -158,7 +166,8 @@ export default function PublicDemoScreen() {
 
       <DemoCard title="Barn mic">
         <Row k="Ingest" v={live ? 'LIVE' : 'OFFLINE'} tone={live ? 'ok' : 'bad'} />
-        <Row k="Peer" v={esp?.peer || '—'} />
+        {/* Never print the peer's LAN address on a public page. */}
+        <Row k="Peer" v={esp?.peer ? 'connected' : '—'} />
         <Row k="Signal (non-zero)" v={`${pct.toFixed(1)} %`} last />
         <View style={[styles.bar, { backgroundColor: colors.divider, borderRadius: radius.pill }]}>
           <View
@@ -173,9 +182,9 @@ export default function PublicDemoScreen() {
       </DemoCard>
 
       <DemoCard title="Thermal scene">
-        <Row k="Centre" v={frame?.center ?? thermal?.center} big />
-        <Row k="Max" v={frame?.max} />
-        <Row k="Ambient" v={frame?.ambient ?? thermal?.ambient} />
+        <Row k="Centre" v={pos(frame?.center) ?? pos(thermal?.center)} big />
+        <Row k="Max" v={pos(frame?.max)} />
+        <Row k="Ambient" v={pos(frame?.ambient) ?? pos(thermal?.ambient)} />
         <Row k="Frame rate" v={frame?.fps} />
         <Row k="Frame age" v={frameAgeS !== null ? `${frameAgeS.toFixed(1)} s` : '—'} />
         <Row k="Status" v={frame?.ok ? 'frame valid' : 'no valid frame'} last />
@@ -236,7 +245,7 @@ export default function PublicDemoScreen() {
               ? `Updated ${new Date(updatedAt).toLocaleTimeString()} · ${failedSources} of ${SOURCE_COUNT} sources unavailable — showing last known values`
               : `Offline — no live data yet · retrying every ${REFRESH_MS / 1000} s`}
       </Text>
-      <Link href="/web" style={[typography.body, styles.link, { color: colors.accent }]}>Technician sign-in</Link>
+      <Link href="/web" style={[typography.body, styles.link, { color: colors.accent }]}>Technician dashboard</Link>
     </ScrollView>
   );
 }

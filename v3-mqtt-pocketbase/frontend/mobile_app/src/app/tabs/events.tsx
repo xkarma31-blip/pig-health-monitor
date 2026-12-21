@@ -861,7 +861,7 @@ function AlertsScreen() {
                 <View
                   key={chip.key}
                   accessible
-                  accessibilityLabel={`${chip.count} open ${chip.label}`}
+                  accessibilityLabel={`${chip.count} open ${chip.label} among loaded alerts`}
                   style={{
                     flexDirection: 'row',
                     alignItems: 'center',
@@ -878,6 +878,9 @@ function AlertsScreen() {
                 </View>
               );
             })}
+            <Text style={[typography.bodySmall, { color: readableSecondary(theme), fontSize: 16, flexBasis: '100%' }]}>
+              Counts cover the loaded alerts only (newest first) — not the full history.
+            </Text>
           </View>
         ) : null}
 

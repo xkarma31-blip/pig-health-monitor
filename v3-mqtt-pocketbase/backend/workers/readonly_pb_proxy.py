@@ -164,7 +164,9 @@ ALLOWED_FIELDS: dict[str, set[str]] = {
         "p", "site", "sourceTs", "resolved", "resolvedAt", "resolvedBy",
         "notes",
     },
-    "pigs": {"id", "pigId", "name", "healthStatus", "tags"},
+    # `created` carries the real enrollment date the roster shows; without it
+    # the app could only say "Recently enrolled" for months-old pigs.
+    "pigs": {"id", "pigId", "name", "healthStatus", "tags", "created", "updated"},
     "devices": {
         "id", "deviceId", "name", "type", "status", "batteryPct", "lastSeen",
     },

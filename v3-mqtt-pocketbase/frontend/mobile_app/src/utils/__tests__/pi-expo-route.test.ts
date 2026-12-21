@@ -16,6 +16,7 @@
 import { GET, HEAD } from '../../app/api/pi+api';
 
 let failures = 0;
+// eslint-disable-next-line no-console
 const report = (...args: unknown[]) => console.error(...args);
 
 function expectEq(actual: unknown, expected: unknown, label: string) {

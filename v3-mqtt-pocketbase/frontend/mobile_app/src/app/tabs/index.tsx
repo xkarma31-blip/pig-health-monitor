@@ -161,10 +161,12 @@ function legacyNote(frame: TelemetryFrame | undefined): string | null {
 
 function FreshnessBadge({ band }: { band: 'fresh' | 'aging' | 'stale' | 'unknown' }) {
   const label =
-    band === 'fresh' ? 'Sensors fresh'
-      : band === 'aging' ? 'Sensors aging'
-        : band === 'stale' ? 'Sensors stale'
-          : 'Freshness unknown';
+    // This band is the PocketBase telemetry stream, not the Pi console
+    // frames (the thermal hero reports those separately).
+    band === 'fresh' ? 'Telemetry fresh'
+      : band === 'aging' ? 'Telemetry aging'
+        : band === 'stale' ? 'Telemetry stale'
+          : 'Telemetry age unknown';
   const status: Status =
     band === 'fresh' ? 'healthy' : band === 'aging' ? 'watch' : band === 'stale' ? 'alert' : 'neutral';
   return <Badge label={label} status={status} />;
@@ -357,8 +359,8 @@ function HomeScreen() {
 
   const heroState: ThermalHeroState = piLive ? 'live' : piStale ? 'stale' : 'offline';
   const heroMessage = piStale
-    ? 'pi-thermal-01 · stale — check the barn'
-    : 'No live thermal data — barn offline';
+    ? 'Showing the last stored scene reading.'
+    : 'No live thermal frame from the Pi console.';
   const heroLabel = piLive
     ? 'pi-thermal-01 · scene temp · live'
     : piStale

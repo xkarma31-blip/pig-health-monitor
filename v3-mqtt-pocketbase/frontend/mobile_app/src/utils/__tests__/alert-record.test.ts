@@ -33,6 +33,8 @@ function expectEq(actual: unknown, expected: unknown, label: string) {
 // ── classifyKind ───────────────────────────────────────────────────
 expectEq(classifyKind('MIC_DISCONNECTED').kind, 'system', 'MIC_DISCONNECTED is system');
 expectEq(classifyKind('mic disconnected').kind, 'system', 'spaced mic disconnect is system');
+expectEq(classifyKind('MIC_RECOVERED').kind, 'system', 'MIC_RECOVERED is system');
+expectEq(classifyKind('COUGH_RECOVERED').kind, 'sound', 'cough recovery stays sound');
 expectEq(classifyKind('device_offline').kind, 'system', 'device_offline is system');
 expectEq(classifyKind('node_fault').kind, 'system', 'node_fault is system');
 expectEq(classifyKind('thermal').kind, 'thermal', 'thermal stays thermal');

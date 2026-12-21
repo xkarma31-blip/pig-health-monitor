@@ -22,6 +22,11 @@ export function AuthGuard({ children, fallback, requiredAuth = true, requireAdmi
   const router = useRouter();
   const { colors, spacing, typography } = useTheme();
   const [isMounted] = useState(() => Platform.OS !== 'web' || typeof document !== 'undefined');
+  // The public web deployment has no write/auth bridge, so admin sign-in
+  // cannot succeed there. Every /web screen is read-only and its data is
+  // public anyway, so an explicit read-only view is offered instead of a
+  // dead end.
+  const [readOnly, setReadOnly] = useState(false);
 
   if (loading) {
     return (
@@ -39,7 +44,7 @@ export function AuthGuard({ children, fallback, requiredAuth = true, requireAdmi
   }
 
   const allowed = Boolean(user) && (!requireAdmin || Boolean(user?.admin));
-  if (requiredAuth && !allowed) {
+  if (requiredAuth && !allowed && !(requireAdmin && readOnly)) {
     if (fallback) {
       return <>{fallback}</>;
     }
@@ -94,6 +99,22 @@ export function AuthGuard({ children, fallback, requiredAuth = true, requireAdmi
               </Text>
             </TouchableOpacity>
           )}
+          {requireAdmin ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="View read-only dashboard"
+              accessibilityHint="Opens the technician screens without signing in; nothing can be changed"
+              onPress={() => setReadOnly(true)}
+              style={[
+                styles.button,
+                { backgroundColor: colors.surface, borderColor: colors.divider, borderWidth: StyleSheet.hairlineWidth },
+              ]}
+            >
+              <Text style={[typography.body, { color: colors.textPrimary, fontWeight: '600' }]}>
+                View read-only dashboard
+              </Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
       </View>
     );
