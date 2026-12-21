@@ -1,0 +1,9 @@
+{
+  "coef": null,
+  "intercept": null,
+  "threshold": 0.5,
+  "meta": {
+    "model": "LogisticRegression(C=0.1, plain, 5s PANNs Cnn14_16k embeddings)",
+    "created": "2026-12-17"
+  }
+}

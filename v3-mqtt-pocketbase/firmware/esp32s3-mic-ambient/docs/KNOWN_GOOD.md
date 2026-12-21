@@ -1058,3 +1058,37 @@ Nov-18 14:33 wedge mechanism (SHT45 command-phase I²C) is still unproven and
 no serial fault log exists. **Do not flash a hardening build without one.**
 The Pi-side power path (5 V ≥2 A, short thick cable, bulk capacitance) remains
 the physical work that actually removes the failure mode.
+
+---
+
+## Candidate `otaguard-20261218a` — flashed 2026-12-18, NOT yet certified known-good
+
+This is a flash record, not a promotion to known-good. The rollback image remains
+`otaguard-20261118c` (`d5543f14006caef50bee9c8bb8e928777623b417d119890d71f99630ae2a050c`).
+
+| Item | Value |
+|---|---|
+| FIRMWARE_ID | `pigpulse-mic-sht45-otaguard-20261218a` |
+| Binary staged on Pi | `/home/pigpulse/ota/firmware-20261218a.bin` |
+| Binary sha256 | `bae8f5d6d7d6c4586e1bd306e1d8194465c41dba170c8d8ea5796230bb7898fa` |
+| Local archive | `/home/solrahk/sandbox/pigpulse-final-backup-20261218/firmware/firmware-20261218a.bin` |
+| Build host | laptop, `pio run` on `esp32-s3`, Espressif32 7.0.1 / Arduino 2.0.17 |
+| RAM / Flash | 123,540 B RAM (37.7%), 798,665 B flash (60.9%) |
+
+Measured after OTA (2026-12-18, +08):
+
+- `/esp/status`: `connected:true`, peer `192.168.69.15:49285`, `rate:48000`,
+  `nonzeroPct` ~99.9–100, `lastMs:3`, `accepted:2`.
+- `/esp/stream` consumers remained live; MQTT `audio/fmt` reports
+  `pigpulse-mic-sht45-otaguard-20261218a`.
+- Telemetry sample shows `tpw:2`, `txp:78` as separate keys (duplicate `txp`
+  removed), `seq`/`ts` present, `sps` ≈ 47,984 and `bps` ≈ 95,968.
+- Pi AP client remained reachable; ESP ping RTT ~17 ms.
+
+Unverified / not claimed:
+
+- No long-duration soak yet; do not call this known-good until it survives a
+  full demonstration window without reboots, broker loss, or audio gaps.
+- The SHT45/I2C fault remains a possible hardware issue; the sensor recovered
+  for now, but MLX90640 frame errors still occur and require the physical
+  power-cycle / cooling action tracked outside this repo.

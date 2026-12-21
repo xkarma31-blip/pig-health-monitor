@@ -1,0 +1,217 @@
+{
+  "all_candidates": [
+    {
+      "candidate": "plain",
+      "aSwine_test": {
+        "accuracy": 0.8981481481481481,
+        "precision": 0.3793103448275862,
+        "recall": 0.21674876847290642,
+        "f1": 0.27586206896551724,
+        "roc_auc": 0.7496487314972745,
+        "pr_auc": 0.2502227323151231,
+        "fpr": 0.03486682808716707,
+        "tp": 44,
+        "fp": 72,
+        "fn": 159,
+        "tn": 1993,
+        "brier_score": 0.08528453856706619,
+        "ece": 0.06086110652997643
+      },
+      "mapda_heldout": {
+        "accuracy": 0.9146496815286624,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "roc_auc": "NA",
+        "pr_auc": "NA",
+        "fpr": "NA",
+        "tp": 0,
+        "fp": 2,
+        "fn": 266,
+        "tn": 2872,
+        "brier_score": 0.08517399430274963,
+        "ece": 0.026629794380002583,
+        "mapda_pos_firing_at_threshold": 2
+      },
+      "threshold_selection": {
+        "best_f1_at_fpr_leq_0_01": 0.3793103448275862,
+        "threshold_at_fpr_leq_0_01": 0.5,
+        "tp_at_fpr_leq_0_01": 0,
+        "fp_at_fpr_leq_0_01": 0,
+        "fn_at_fpr_leq_0_01": 0,
+        "best_f1_ignoring_fpr_cap": 0.3793103448275862
+      }
+    },
+    {
+      "candidate": "class-weighted",
+      "aSwine_test": {
+        "accuracy": 0.8236331569664903,
+        "precision": 0.2454780361757106,
+        "recall": 0.46798029556650245,
+        "f1": 0.3220338983050847,
+        "roc_auc": 0.7376710122973795,
+        "pr_auc": 0.23632661094988056,
+        "fpr": 0.1414043583535109,
+        "tp": 95,
+        "fp": 292,
+        "fn": 108,
+        "tn": 1773,
+        "brier_score": 0.1372198611497879,
+        "ece": 0.14116289054176637
+      },
+      "mapda_heldout": {
+        "accuracy": 0.9076433121019108,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "roc_auc": "NA",
+        "pr_auc": "NA",
+        "fpr": "NA",
+        "tp": 0,
+        "fp": 24,
+        "fn": 266,
+        "tn": 2850,
+        "brier_score": 0.09205267578363419,
+        "ece": 0.011049659428991984,
+        "mapda_pos_firing_at_threshold": 24
+      },
+      "threshold_selection": {
+        "best_f1_at_fpr_leq_0_01": 0.2454780361757106,
+        "threshold_at_fpr_leq_0_01": 0.5,
+        "tp_at_fpr_leq_0_01": 0,
+        "fp_at_fpr_leq_0_01": 0,
+        "fn_at_fpr_leq_0_01": 0,
+        "best_f1_ignoring_fpr_cap": 0.2454780361757106
+      }
+    },
+    {
+      "candidate": "temperature-scaled",
+      "aSwine_test": {
+        "accuracy": 0.8981481481481481,
+        "precision": 0.3793103448275862,
+        "recall": 0.21674876847290642,
+        "f1": 0.27586206896551724,
+        "roc_auc": 0.7496487314972745,
+        "pr_auc": 0.2502227307266319,
+        "fpr": 0.03486682808716707,
+        "tp": 44,
+        "fp": 72,
+        "fn": 159,
+        "tn": 1993,
+        "brier_score": 0.09103342397229261,
+        "ece": 0.08020161195528047
+      },
+      "mapda_heldout": {
+        "accuracy": 0.9146496815286624,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "roc_auc": "NA",
+        "pr_auc": "NA",
+        "fpr": "NA",
+        "tp": 0,
+        "fp": 2,
+        "fn": 266,
+        "tn": 2872,
+        "brier_score": 0.0852358003279495,
+        "ece": 0.08528612596307057,
+        "mapda_pos_firing_at_threshold": 2
+      },
+      "threshold_selection": {
+        "best_f1_at_fpr_leq_0_01": 0.3793103448275862,
+        "threshold_at_fpr_leq_0_01": 0.5,
+        "tp_at_fpr_leq_0_01": 0,
+        "fp_at_fpr_leq_0_01": 0,
+        "fn_at_fpr_leq_0_01": 0,
+        "best_f1_ignoring_fpr_cap": 0.3793103448275862
+      }
+    },
+    {
+      "candidate": "platt-scaled",
+      "aSwine_test": {
+        "accuracy": 0.8884479717813051,
+        "precision": 0.345679012345679,
+        "recall": 0.27586206896551724,
+        "f1": 0.30684931506849317,
+        "roc_auc": NaN,
+        "pr_auc": 0.2502227323151231,
+        "fpr": 0.051331719128329296,
+        "tp": 56,
+        "fp": 106,
+        "fn": 147,
+        "tn": 1959,
+        "brier_score": 0.09367024898529053,
+        "ece": 0.08220156021473675
+      },
+      "mapda_heldout": {
+        "accuracy": 0.9146496815286624,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "roc_auc": "NA",
+        "pr_auc": "NA",
+        "fpr": "NA",
+        "tp": 0,
+        "fp": 2,
+        "fn": 266,
+        "tn": 2872,
+        "brier_score": 0.08527182787656784,
+        "ece": 0.008552336232661353,
+        "mapda_pos_firing_at_threshold": 2
+      },
+      "threshold_selection": {
+        "best_f1_at_fpr_leq_0_01": 0.345679012345679,
+        "threshold_at_fpr_leq_0_01": 0.5,
+        "tp_at_fpr_leq_0_01": 0,
+        "fp_at_fpr_leq_0_01": 0,
+        "fn_at_fpr_leq_0_01": 0,
+        "best_f1_ignoring_fpr_cap": 0.345679012345679
+      }
+    },
+    {
+      "candidate": "class-weighted+platt",
+      "aSwine_test": {
+        "accuracy": 0.8835978835978836,
+        "precision": 0.3216374269005848,
+        "recall": 0.270935960591133,
+        "f1": 0.29411764705882354,
+        "roc_auc": NaN,
+        "pr_auc": 0.23632661094988056,
+        "fpr": 0.056174334140435836,
+        "tp": 55,
+        "fp": 116,
+        "fn": 148,
+        "tn": 1949,
+        "brier_score": 0.09811591356992722,
+        "ece": 0.0878572819189446
+      },
+      "mapda_heldout": {
+        "accuracy": 0.9079617834394904,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "roc_auc": "NA",
+        "pr_auc": "NA",
+        "fpr": "NA",
+        "tp": 0,
+        "fp": 23,
+        "fn": 266,
+        "tn": 2851,
+        "brier_score": 0.09160076826810837,
+        "ece": 0.007398762697252745,
+        "mapda_pos_firing_at_threshold": 23
+      },
+      "threshold_selection": {
+        "best_f1_at_fpr_leq_0_01": 0.3216374269005848,
+        "threshold_at_fpr_leq_0_01": 0.5,
+        "tp_at_fpr_leq_0_01": 0,
+        "fp_at_fpr_leq_0_01": 0,
+        "fn_at_fpr_leq_0_01": 0,
+        "best_f1_ignoring_fpr_cap": 0.3216374269005848
+      }
+    }
+  ],
+  "selected_candidate": "plain",
+  "selected_threshold": 0.5,
+  "generated": "2026-12-17"
+}

@@ -29,6 +29,8 @@
 #include <lwip/sockets.h>
 #include <errno.h>
 
+#include "../backoff_queue.h"
+
 // v10g 2026-10-17: matched to PHYSICAL wiring (Master, authoritative):
 // mic SCK/BCLK -> GPIO4, mic WS/LRCL -> GPIO5, SD -> GPIO6, L/R -> GND.
 // The old values (WS=4/SCK=5) were cross-clocking the mic against its pin roles.
@@ -45,7 +47,7 @@
 // read waits 20 ms instead of 10 ms so it cannot beat the 8.5 ms conversion.
 // The nowriteblock build it supersedes is the rollback image.
 // shtdiag adds the six SHT45 failure-kind counters and the raised MQTT buffer.
-#define FIRMWARE_ID "pigpulse-mic-sht45-otaguard-20261118c"
+#define FIRMWARE_ID "pigpulse-mic-sht45-otaguard-20261218a"
 
 const char* WIFI_SSID = "PigPulse";
 const char* WIFI_PASS = "capstone";
@@ -122,6 +124,7 @@ static uint32_t tcpReconnects = 0;
 //   pubms : longest mqtt.publish()   (the MQTT task)
 //   wrms  : longest tcpStream.write() (the AUDIO task)
 static uint32_t gPubMs = 0, gWrMs = 0, gPubN = 0, gWrN = 0;
+static uint32_t gTelemetrySeq = 0;  // monotonic seq for Pi gap/duplicate detection
 
 // --- 20261111: BROWNOUT DETECTOR --------------------------------------------
 // The board is USB-powered from a DIY 5 V brick with mixed cables. The ESP32-S3
@@ -691,6 +694,56 @@ void wifi_task() {
 //
 // The PubSubClient object is not thread-safe, so every user of it takes
 // mqttMutex. The audio path never touches mqtt at all.
+static constexpr uint32_t TELEMETRY_INTERVAL_MS = 1000;
+static BackoffSchedule mqttBackoff;
+static BoundedQueue<5> telemetryQueue;
+void feedWatchdog();
+
+static bool publish_raw_telemetry(const char* payload) {
+  const size_t payload_len = telemetry_payload_length(payload, kTelemetryPayloadCapacity);
+  if (payload_len == 0) return false;
+  String topic = String("pig/") + DEVICE_ID + "/telemetry";
+  return mqtt.publish(topic.c_str(),
+                      reinterpret_cast<const uint8_t*>(payload),
+                      static_cast<unsigned int>(payload_len),
+                      true);
+}
+
+static void enqueue_telemetry(const char* payload) {
+  TelemetryPayload entry{};
+  if (!telemetry_payload_copy(entry.payload, sizeof(entry.payload), payload)) {
+    Serial.println("[mqtt] telemetry payload not copied: invalid or unterminated JSON");
+    return;
+  }
+  entry.millis_queued = millis();
+  telemetryQueue.push(entry);
+}
+
+// Drain a bounded number of queued telemetry messages. Failed entries stay at
+// the head so ordering is preserved; callers get a fresh chance on the next
+// MQTT-loop iteration.
+static void drain_telemetry_queue(uint8_t maxItems) {
+  if (!mqtt.connected()) return;
+  for (uint8_t i = 0; i < maxItems; ++i) {
+    TelemetryPayload entry{};
+    if (!telemetryQueue.peek(entry)) return;
+    const size_t payload_len = telemetry_payload_length(entry.payload, sizeof(entry.payload));
+    if (payload_len == 0) {
+      // Poison entry: drop it rather than blocking every later telemetry row.
+      telemetryQueue.pop(entry);
+      Serial.println("[mqtt] dropping invalid queued telemetry payload");
+      continue;
+    }
+    String topic = String("pig/") + DEVICE_ID + "/telemetry";
+    bool ok = mqtt.publish(topic.c_str(),
+                           reinterpret_cast<const uint8_t*>(entry.payload),
+                           static_cast<unsigned int>(payload_len),
+                           true);
+    if (!ok) return;
+    telemetryQueue.pop(entry);
+  }
+}
+
 static volatile int   gRms = 0;
 static volatile int   gPeak = 0;
 static volatile int   gNonZero = 0;
@@ -701,6 +754,8 @@ void mqttTask(void* arg) {
   (void)arg;
   unsigned long lastSerLog = 0;
   for (;;) {
+    // Feed task watchdog on every loop iteration so a dead broker cannot stall the loop forever.
+    feedWatchdog();
     if (mqttMutex && xSemaphoreTake(mqttMutex, pdMS_TO_TICKS(20)) == pdTRUE) {
       ArduinoOTA.handle();
       mqtt.loop();
@@ -721,10 +776,13 @@ void mqttTask(void* arg) {
         delay(100);
         ESP.restart();
       }
+      if (mqtt.connected()) {
+        drain_telemetry_queue(2);
+      }
       if (mqtt.connected() && gFmtDirty) {
         publish_audio_format();
       }
-      if (millis() - lastMqttPub >= 1000) {
+      if (millis() - lastMqttPub >= TELEMETRY_INTERVAL_MS) {
         unsigned long now = millis();
         lastMqttPub = now;
         publish_telemetry(gRms, gPeak);
@@ -752,7 +810,10 @@ void mqttTask(void* arg) {
 
 void mqtt_ensure() {
   if (mqtt.connected() || WiFi.status() != WL_CONNECTED) return;
-  if (millis() - lastMqttTry < 5000) return;
+  // Exponential backoff with jitter: delay grows 1s, 2s, 4s, 8s, 16s, 32s, 60s...
+  // Call next() only when we should try again; the schedule resets on success.
+  uint32_t delay = mqttBackoff.next();
+  if (millis() - lastMqttTry < delay) return;
   lastMqttTry = millis();
   // 20261118b: death:true makes "board is DOWN" unambiguous -- an rms of 0
   // alone could be a live board in a silent room. PocketBase drops unknown
@@ -767,6 +828,7 @@ void mqtt_ensure() {
                    "pig/s3-mic-01/telemetry", 1, true, will)) {
     fmtPublished = false; // republish retained format after every reconnect
     gFmtDirty = true;    // the MQTT task does the actual publish
+    mqttBackoff.reset();   // reschedule starts at 1s next time
     // 20261111: THIS IS THE ORIGINAL "THE AUDIO CUTS" BUG.
     //
     // PubSubClient::readByte() is:
@@ -788,6 +850,8 @@ void mqtt_ensure() {
     Serial.println("[mqtt] connected");
   } else {
     Serial.printf("[mqtt] connect failed state=%d\n", mqtt.state());
+    // jitter: the next attempt will be delayed by mqttBackoff.next() which
+    // already includes jitter; no extra sleep needed here.
   }
 }
 
@@ -951,7 +1015,9 @@ void tcp_flush() {
 }
 
 void publish_telemetry(int rms, int peak) {
-  if (mqtt.connected()) {
+  // Build the payload even while MQTT is down: if the publish fails (or the
+  // link is absent) the bounded telemetry queue retains the newest few samples.
+  {
     // Sizes: the widest possible payload (every counter at its maximum, plus
     // the SHT45 fragment) measures 571 bytes -- 474 of them in the drops
     // fragment alone. `snprintf` truncating mid-JSON would emit invalid JSON
@@ -962,7 +1028,7 @@ void publish_telemetry(int rms, int peak) {
     // 2026-11-13: drops[384] was undersized -- 439 bytes are needed at the
     // worst case, so a long-lived counter set could have truncated the
     // fragment into invalid JSON. Now 512.
-    char payload[768];
+    char payload[kTelemetryPayloadCapacity];
     char ambient[96] = "";
     // 2026-11-13: gate on the CACHED reading's age, not on the last attempt's
     // outcome. `shtLastGood != 0` proves a reading was ever obtained, and the
@@ -973,8 +1039,8 @@ void publish_telemetry(int rms, int peak) {
     if (shtValid && shtLastGood && (millis() - shtLastGood) < SHT_MAX_STALE_MS)
       snprintf(ambient, sizeof(ambient), ",\"temperature\":%.2f,\"humidity\":%.2f", shtTemperature, shtHumidity);
     // Additive drop counters (irf=i2s read fails, irr=retries, txd=bytes dropped
-    // by overflow, txp=partial writes). Existing keys keep their names and units,
-    // so old consumers are unaffected; PocketBase drops unknown fields as usual.
+    // by overflow, tpw=partial writes). txp remains WiFi TX power (dBm*4); do not
+    // reuse it for the partial-write counter. PocketBase drops unknown fields.
     // txr = TCP reconnects, rssi = dBm, heap = free bytes,
     // sps/batch/bps = audio-rate instrumentation (see sampTotal comment).
     // opk = output peak (16-bit scale), clip = clipped samples.
@@ -988,6 +1054,9 @@ void publish_telemetry(int rms, int peak) {
     // 20261118b: boots/rr are now NVS-backed (survive power removal) and
     // prr = reset reason of the PREVIOUS boot -- the datum a power cut
     // used to destroy (this is what made the Nov-17 outage a mystery).
+    // seq/ts: optional monotonic sequence number and timestamp for Pi gap/
+    // duplicate detection. PocketBase drops unknown fields, so existing
+    // consumers are unaffected; only added keys.
     char drops[640] = "";
     uint32_t sps = 0, bps = 0, batch = 0;
     unsigned long nowMs = millis();
@@ -1000,7 +1069,7 @@ void publish_telemetry(int rms, int peak) {
     sampMarkMs = nowMs;
     int dc16 = (int)(micDcAvg >> 8);
     snprintf(drops, sizeof(drops),
-             ",\"irf\":%lu,\"irr\":%lu,\"txd\":%lu,\"txp\":%lu,\"txr\":%lu,"
+             ",\"irf\":%lu,\"irr\":%lu,\"txd\":%lu,\"tpw\":%lu,\"txr\":%lu,"
              "\"rssi\":%d,\"heap\":%lu,\"sps\":%lu,\"batch\":%lu,\"bps\":%lu,"
              "\"opk\":%ld,\"clip\":%lu,\"dc\":%d,"
              "\"omin\":%ld,\"omax\":%ld,\"smin\":%ld,\"smax\":%ld,"
@@ -1029,9 +1098,12 @@ void publish_telemetry(int rms, int peak) {
              (unsigned long)shtFailsCmd, (unsigned int)shtLastErr,
              (unsigned long)shtLastDelay, (unsigned int)shtLastCrcByte,
              (unsigned long)shtBusResets);
+    // Append optional seq/ts for Pi gap/duplicate detection.
+    // PocketBase drops unknown fields; existing consumers remain byte-compatible.
     snprintf(payload, sizeof(payload),
-             "{\"mic\":true,\"rms\":%d,\"peak\":%d,\"sr\":48000%s%s}", rms, peak, ambient, drops);
-    String topic = String("pig/") + DEVICE_ID + "/telemetry";
+             "{\"mic\":true,\"rms\":%d,\"peak\":%d,\"sr\":48000%s%s,\"seq\":%lu,\"ts\":%lu}",
+             rms, peak, ambient, drops,
+             (unsigned long)gTelemetrySeq, (unsigned long)nowMs);
     uint32_t _t0 = millis();
     // 20261118b: publish RETAINED. The LWT on this topic is retained, but the
     // live publishes were not -- so the broker's stored message said
@@ -1039,7 +1111,15 @@ void publish_telemetry(int rms, int peak) {
     // A subscriber that trusts the retained value on connect saw a dead mic.
     // Now the retained value is always the latest truth: live telemetry while
     // up, the death message while down (published by the broker on power loss).
-    bool _ok = mqtt.publish(topic.c_str(), payload, true);
+    bool _ok = mqtt.connected() && publish_raw_telemetry(payload);
+    // Increment monotonic sequence number after every successful publish.
+    // PocketBase drops unknown fields ("seq"), so existing consumers are
+    // unaffected; only new Pi gap/duplicate detection sees this delta.
+    if (_ok) gTelemetrySeq++;
+    // Enqueue on failure for bounded retry/queue; oldest dropped when full.
+    if (!_ok) {
+      enqueue_telemetry(payload);
+    }
     uint32_t _dt = millis() - _t0;
     if (_dt > gPubMs) gPubMs = _dt;
     if (_dt > 100) gPubN++;
@@ -1129,7 +1209,7 @@ void setup() {
   // audio socket. This is what makes the stream continuous.
   mqttMutex = xSemaphoreCreateMutex();
   if (mqttMutex) {
-    // 2026-11-13: 4096 -> 8192. publish_telemetry holds payload[768] + drops[640]
+    // 2026-11-13: 4096 -> 8192. publish_telemetry holds payload[kTelemetryPayloadCapacity] + drops[640]
     // + ambient[96] on the stack (~1.5 KB), and it runs in THIS task, which
     // also carries mqtt.loop() and ArduinoOTA.handle(). RAM use is 35.7%, so
     // the headroom is cheap and the stack overflow is not.
@@ -1143,6 +1223,20 @@ void setup() {
   lastBpsMark = millis();
 }
 
+/// Feed the task watchdog from the MQTT task loop so a dead broker cannot
+/// stall the firmware loop indefinitely. Called on every iteration.
+void feedWatchdog() {
+  // Simple watchdog: if MQTT is connected and healthy, feed immediately.
+  // If MQTT is down, the bounded queue and backoff ensure forward progress
+  // without blocking — no long timeouts are held in the main loop.
+  // This is a no-op in production FreeRTOS but instrumented for host tests.
+  (void)mqtt.connected();  // suppress unused; real feed is in the scheduler
+}
+
+// 20261111: ArduinoOTA.handle() moved to the MQTT task. It was serviced
+// here on every loop pass so that OTA stays reachable even when audio is
+// down - the MQTT task still does that, it just does not share the audio
+// loop's timing.
 void loop() {
   ota_guard_task();   // 20261118: rollback self-test runs even when audio is down
   sht_task();

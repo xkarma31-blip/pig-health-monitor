@@ -62,8 +62,13 @@ except Exception as _e:                       # pragma: no cover
     print(f"[cough] pcm_downmix unavailable ({_e}); falling back to upstream 16 kHz",
           flush=True)
 
-from manual_session import (ManualSession, resolve_clip, read_wav_window,
-                            validate_label)                      # noqa: E402
+from manual_session import (ManualSession, resolve_clip,  # noqa: E402
+                            validate_label)
+# audio_io imports numpy only at module level; soundfile/scipy are lazy and
+# optional, because the Pi has neither (measured 2026-12-18).  Multi-format
+# manual scoring therefore falls back to the stdlib WAV reader and the ffmpeg
+# CLI on the Pi, and to libsndfile + scipy.signal.resample_poly on the laptop.
+from audio_io import load_audio, window_5s               # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 STATE_FILE = HERE / "state.json"
@@ -551,7 +556,7 @@ def score_manual_clip(name: str, label: str,
     """
     label = validate_label(label)
     path = resolve_clip(name, CLIPS_DIR)
-    w = read_wav_window(path, sample_rate=SR, samples=WINDOW_N)
+    w = window_5s(load_audio(path, target_sr=SR))
     with ST.manual_lock:
         generation = ST.manual.session_id
 

@@ -1,0 +1,41 @@
+{
+  "selected_candidate": "plain",
+  "aswine_holdout": {
+    "accuracy": 0.8981481481481481,
+    "precision": 0.3793103448275862,
+    "recall": 0.21674876847290642,
+    "f1": 0.27586206896551724,
+    "roc_auc": 0.7496487314972745,
+    "pr_auc": 0.2502227323151231,
+    "fpr": 0.03486682808716707,
+    "tp": 44,
+    "fp": 72,
+    "fn": 159,
+    "tn": 1993,
+    "brier_score": 0.08528453856706619,
+    "ece": 0.06086110652997643
+  },
+  "mapda_cross_species": {
+    "accuracy": 0.9146496815286624,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "fpr": "NA",
+    "tp": 0,
+    "fp": 2,
+    "fn": 266,
+    "tn": 2872,
+    "brier_score": 0.08517399430274963,
+    "ece": 0.026629794380002583,
+    "mapda_pos_firing_at_threshold": 2
+  },
+  "threshold_selection": {
+    "best_f1_at_fpr_leq_0_01": 0.3793103448275862,
+    "threshold_at_fpr_leq_0_01": 0.5,
+    "tp_at_fpr_leq_0_01": 0,
+    "fp_at_fpr_leq_0_01": 0,
+    "fn_at_fpr_leq_0_01": 0,
+    "best_f1_ignoring_fpr_cap": 0.3793103448275862
+  },
+  "report_generated": "2026-12-17"
+}
