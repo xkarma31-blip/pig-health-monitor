@@ -34,7 +34,7 @@ export const DesktopBottomNav: React.FC<DesktopNavProps> = ({ active, onChange, 
             key={item.id}
             style={[
               styles.navItem,
-              isActive && styles.navItemActive,
+              isActive && { backgroundColor: theme.colors.accentSoft },
             ]}
             onPress={() => onChange(item.id)}
             accessibilityRole="button"
@@ -60,7 +60,7 @@ export const DesktopBottomNav: React.FC<DesktopNavProps> = ({ active, onChange, 
                 styles.badge,
                 { backgroundColor: theme.colors.error }
               ]}>
-                <Text style={styles.badgeText}>{unreadEvents}</Text>
+                <Text style={[styles.badgeText, { color: theme.colors.white }]}>{unreadEvents}</Text>
               </View>
             )}
           </TouchableOpacity>
@@ -98,7 +98,6 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   navItemActive: {
-    backgroundColor: 'rgba(30, 132, 73, 0.1)',
   },
   navIcon: {
     fontSize: 24,
@@ -127,7 +126,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   badgeText: {
-    color: '#FFFFFF',
     fontSize: 10,
     fontWeight: '700',
   },

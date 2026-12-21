@@ -14,6 +14,7 @@ import {
 } from './Icons';
 import { playSound } from '../../utils/sounds';
 import { haptic } from '../../utils/haptics';
+import { APP_VERSION } from '../../constants/app-info';
 import type { TabKey } from './BottomNav';
 
 // Single source of truth for rail widths (layout offsets slot content).
@@ -75,7 +76,7 @@ function SidebarItem({ name, label, icon, badge, collapsed }: SidebarItemProps) 
           {icon(color)}
           {badge && badge > 0 && name === 'events' ? (
             <View style={[styles.badge, { backgroundColor: colors.alert }]}>
-              <Text style={styles.badgeText}>{badge}</Text>
+              <Text style={[styles.badgeText, { color: colors.white }]}>{badge}</Text>
             </View>
           ) : null}
         </View>
@@ -169,7 +170,7 @@ export function SidebarNav({ collapsed, onToggle, unreadEvents = 0 }: SidebarNav
       <View style={{ flex: 1 }} />
       {!collapsed ? (
         <Text style={[styles.version, { color: colors.textMuted, paddingHorizontal: spacing.sm }]}>
-          Pigpulse · v2.1.0
+          Pigpulse · v{APP_VERSION}
         </Text>
       ) : null}
     </Animated.View>
@@ -202,6 +203,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  badgeText: { color: 'white', fontSize: 9.5, fontWeight: '700' },
+  badgeText: { fontSize: 9.5, fontWeight: '700' },
   version: { fontSize: 12 },
 });

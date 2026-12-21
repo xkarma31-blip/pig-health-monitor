@@ -1,5 +1,3 @@
-import { Alert } from 'react-native';
-
 export interface ErrorHandlerOptions {
   showUserMessage?: boolean;
   logToConsole?: boolean;
@@ -83,35 +81,16 @@ export class GlobalErrorHandler {
       // Use toast if available
       (window as any).showToast(message, 'error');
     } else {
-      // Fall back to Alert
-      Alert.alert(
-        'Error',
-        message,
-        [
-          {
-            text: 'OK',
-            style: 'default' as const,
-          },
-          ...(retryEnabled ? [
-            {
-              text: 'Retry',
-              onPress: () => {
-                if (typeof window !== 'undefined' && window.location) {
-                  window.location.reload();
-                }
-              },
-              style: 'default' as const,
-            }
-          ] : []),
-          ...(fallbackAction ? [
-            {
-              text: 'Go Back',
-              onPress: fallbackAction,
-              style: 'cancel' as const,
-            }
-          ] : []),
-        ]
-      );
+      // Inline/toast convention: never Alert.alert (a silent no-op on RN Web).
+      // Log for diagnostics and emit an event an inline toast host can render.
+      console.warn('[errorHandler]', message, { retryEnabled, hasFallback: !!fallbackAction });
+      if (
+        typeof window !== 'undefined'
+        && typeof window.dispatchEvent === 'function'
+        && typeof CustomEvent === 'function'
+      ) {
+        window.dispatchEvent(new CustomEvent('pigpulse:error', { detail: { message } }));
+      }
     }
   }
 

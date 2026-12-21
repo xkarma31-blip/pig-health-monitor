@@ -23,18 +23,28 @@ type TelemetryRow = {
 type ThermalFrame = {
   center?: number; max?: number; ambient?: number; fps?: number; ts?: number; ok?: boolean;
 };
-type AlertRow = { type?: string; deviceId?: string; message?: string; created?: string };
+type AlertRow = { type?: string; severity?: string; deviceId?: string; message?: string; created?: string };
 
 const REFRESH_MS = 10_000;
+const SOURCE_COUNT = 5;
 
-async function getJSON<T>(path: string): Promise<T | null> {
+type FetchResult<T> = { ok: true; data: T } | { ok: false };
+
+async function getJSON<T>(path: string): Promise<FetchResult<T>> {
   try {
     const res = await fetch(path, { cache: 'no-store' });
-    if (!res.ok) return null;
-    return (await res.json()) as T;
+    if (!res.ok) return { ok: false };
+    return { ok: true, data: (await res.json()) as T };
   } catch {
-    return null;
+    return { ok: false };
   }
+}
+
+function alertTone(severity: string | undefined): 'alert' | 'watch' | 'info' {
+  const s = (severity || '').toUpperCase();
+  if (/CRITICAL|HIGH|ALERT|SEVERE/.test(s)) return 'alert';
+  if (/WARN|MEDIUM|ELEVATED|WATCH/.test(s)) return 'watch';
+  return 'info';
 }
 
 export default function PublicDemoScreen() {
@@ -45,7 +55,10 @@ export default function PublicDemoScreen() {
   const [frame, setFrame] = useState<ThermalFrame | null>(null);
   const [thermal, setThermal] = useState<TelemetryRow | null>(null);
   const [alerts, setAlerts] = useState<AlertRow[]>([]);
-  const [updated, setUpdated] = useState<string>('—');
+  const [alertsError, setAlertsError] = useState(false);
+  const [updatedAt, setUpdatedAt] = useState<number | null>(null);
+  const [failedSources, setFailedSources] = useState(0);
+  const [attempted, setAttempted] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
   const refresh = useCallback(async () => {
@@ -60,18 +73,43 @@ export default function PublicDemoScreen() {
         '/api/telemetry?collection=alerts&perPage=10&sort=-created',
       ),
     ]);
-    setEsp(e);
-    setCough(c);
-    setFrame(f);
-    const rows = t?.items ?? [];
-    setThermal(rows.find((r) => r.deviceId === 'pi-thermal-01') ?? rows[0] ?? null);
-    // Hide the two known test/verification artifacts from the public demo.
-    setAlerts(
-      (a?.items ?? []).filter(
-        (x) => x.type !== 'VERIFICATION' && !/0\.0000/.test(x.message || ''),
-      ),
-    );
-    setUpdated(new Date().toLocaleTimeString());
+
+    let okCount = 0;
+    if (e.ok) {
+      okCount++;
+      setEsp(e.data);
+    }
+    if (c.ok) {
+      okCount++;
+      setCough(c.data);
+    }
+    if (f.ok) {
+      okCount++;
+      setFrame(f.data);
+    }
+    if (t.ok) {
+      okCount++;
+      const rows = t.data.items ?? [];
+      setThermal(rows.find((r) => r.deviceId === 'pi-thermal-01') ?? rows[0] ?? null);
+    }
+    if (a.ok) {
+      okCount++;
+      setAlertsError(false);
+      // Hide the two known test/verification artifacts from the public demo.
+      setAlerts(
+        (a.data.items ?? []).filter(
+          (x) => x.type !== 'VERIFICATION' && !/0\.0000/.test(x.message || ''),
+        ),
+      );
+    } else {
+      setAlertsError(true);
+    }
+
+    setFailedSources(SOURCE_COUNT - okCount);
+    setAttempted(true);
+    // Only advance the "updated" time when at least one source answered; a
+    // total outage must not look like a fresh refresh.
+    if (okCount > 0) setUpdatedAt(Date.now());
   }, []);
 
   useEffect(() => {
@@ -91,8 +129,13 @@ export default function PublicDemoScreen() {
 
   if (Platform.OS !== 'web') {
     return (
-      <View style={[styles.center, { backgroundColor: colors.bg }]}>
-        <Text style={{ color: colors.textPrimary }}>Open this page in a browser.</Text>
+      <View style={[styles.center, { backgroundColor: colors.bg, padding: spacing.lg }]}>
+        <Text style={[typography.body, { color: colors.textPrimary, textAlign: 'center' }]}>
+          Open this page in a browser.
+        </Text>
+        <Link href="/" style={[typography.body, styles.link, { color: colors.accent }]}>
+          Go to home
+        </Link>
       </View>
     );
   }
@@ -152,14 +195,18 @@ export default function PublicDemoScreen() {
       </DemoCard>
 
       <DemoCard title="Recent alerts">
-        {alerts.length === 0 ? (
+        {alertsError && alerts.length === 0 ? (
+          <Text style={[typography.bodySmall, { color: readableSecondary(theme) }]}>
+            Alerts unavailable — check connection.
+          </Text>
+        ) : alerts.length === 0 ? (
           <Text style={[typography.bodySmall, { color: readableSecondary(theme) }]}>No alerts recorded.</Text>
         ) : (
           alerts.map((a, i) => (
             <View
               key={`${a.created}-${i}`}
               style={{
-                backgroundColor: statusColor(colors, 'watch').bg,
+                backgroundColor: statusColor(colors, alertTone(a.severity)).bg,
                 borderRadius: radius.md,
                 borderCurve: 'continuous',
                 padding: spacing.md,
@@ -177,8 +224,17 @@ export default function PublicDemoScreen() {
         )}
       </DemoCard>
 
-      <Text style={[typography.footnote, { color: readableSecondary(theme), textAlign: 'center', marginTop: spacing.xs }]}>
-        Updated {updated} · refreshes every {REFRESH_MS / 1000} s
+      <Text
+        accessibilityLiveRegion="polite"
+        style={[typography.footnote, { color: readableSecondary(theme), textAlign: 'center', marginTop: spacing.xs }]}
+      >
+        {!attempted
+          ? 'Loading…'
+          : failedSources === 0 && updatedAt !== null
+            ? `Updated ${new Date(updatedAt).toLocaleTimeString()} · refreshes every ${REFRESH_MS / 1000} s`
+            : updatedAt !== null
+              ? `Updated ${new Date(updatedAt).toLocaleTimeString()} · ${failedSources} of ${SOURCE_COUNT} sources unavailable — showing last known values`
+              : `Offline — no live data yet · retrying every ${REFRESH_MS / 1000} s`}
       </Text>
       <Link href="/web" style={[typography.body, styles.link, { color: colors.accent }]}>Technician sign-in</Link>
     </ScrollView>

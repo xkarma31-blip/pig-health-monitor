@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, Platform, StyleSheet, ActivityIndicator, Alert, ScrollView } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { View, Text, TextInput, TouchableOpacity, Platform, StyleSheet, ActivityIndicator, ScrollView } from 'react-native';
 import { router } from 'expo-router';
 import { useTheme, elevation, readableSecondary, readableStatus } from '../theme';
 import { ActionButton, BrandWordmark, SegmentedControl, WarningIcon, CheckIcon } from '../components/primitives';
@@ -16,10 +16,18 @@ export default function LoginScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  const [confirmGuest, setConfirmGuest] = useState(false);
+  const navTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const theme = useTheme();
   const { colors, spacing, radius, typography } = theme;
 
   const isWeb = Platform.OS === 'web';
+
+  useEffect(() => {
+    return () => {
+      if (navTimer.current) clearTimeout(navTimer.current);
+    };
+  }, []);
 
   const handleLogin = async () => {
     if (!email || !password) {
@@ -42,7 +50,7 @@ export default function LoginScreen() {
       haptic('success');
       setSuccess(true);
       setError(null);
-      setTimeout(() => router.replace('/tabs'), 600);
+      navTimer.current = setTimeout(() => router.replace('/tabs'), 600);
     } catch (err: unknown) {
       haptic('error');
       const msg = err instanceof Error ? err.message : 'Invalid credentials.';
@@ -55,18 +63,13 @@ export default function LoginScreen() {
 
   const handleGuestAccess = () => {
     haptic('light');
-    Alert.alert(
-      'Guest Access',
-      'Guest access shows demo figures. Sign in as an end-user for live herd data, or as admin for the mock-data review view.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Continue as Guest',
-          onPress: () => router.replace('/tabs'),
-          style: 'default',
-        },
-      ]
-    );
+    setConfirmGuest(true);
+  };
+
+  const confirmGuestAccess = () => {
+    haptic('light');
+    setConfirmGuest(false);
+    router.replace('/tabs');
   };
 
   return (
@@ -145,6 +148,8 @@ export default function LoginScreen() {
               value={password}
               onChangeText={setPassword}
               secureTextEntry
+              returnKeyType="done"
+              onSubmitEditing={handleLogin}
               accessibilityLabel="Password"
             />
           </View>
@@ -189,6 +194,33 @@ export default function LoginScreen() {
           <Text style={[typography.headline, { color: colors.accent }]}>Continue as guest</Text>
         </TouchableOpacity>
 
+        {confirmGuest && (
+          <View
+            style={[styles.confirm, { backgroundColor: colors.surface, borderRadius: radius.lg, borderColor: colors.border }]}
+            accessibilityLiveRegion="polite"
+          >
+            <Text style={[typography.body, { color: colors.textPrimary, fontWeight: '700' }]}>Continue as guest?</Text>
+            <Text style={[typography.bodySmall, { color: readableSecondary(theme), marginTop: spacing.xs }]}>
+              Guest mode shows sample figures only. Sign in for live herd data from your farm.
+            </Text>
+            <View style={styles.confirmActions}>
+              <ActionButton
+                onPress={() => { haptic('light'); setConfirmGuest(false); }}
+                variant="secondary"
+                accessibilityLabel="Cancel guest access"
+              >
+                Cancel
+              </ActionButton>
+              <ActionButton
+                onPress={confirmGuestAccess}
+                accessibilityLabel="Confirm continue as guest"
+              >
+                Continue as guest
+              </ActionButton>
+            </View>
+          </View>
+        )}
+
         {!isWeb && (
           <Text style={[typography.footnote, styles.centered, { color: readableSecondary(theme), marginTop: spacing.sm }]}>
             Self-hosted PocketBase auth.
@@ -219,4 +251,6 @@ const styles = StyleSheet.create({
   feedback: { flexDirection: 'row', alignItems: 'center', marginTop: 16, padding: 14 },
   feedbackText: { flex: 1, marginLeft: 10, fontWeight: '600' },
   guestBtn: { minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: 12 },
+  confirm: { marginTop: 12, padding: 16, borderWidth: 1, gap: 4 },
+  confirmActions: { flexDirection: 'row', gap: 10, marginTop: 12 },
 });

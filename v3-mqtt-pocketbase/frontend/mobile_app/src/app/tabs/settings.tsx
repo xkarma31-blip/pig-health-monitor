@@ -1,4 +1,4 @@
-import React, { memo, useEffect, useMemo, useState } from 'react';
+import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, ScrollView, Text, TextInput, TouchableOpacity, View, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTheme, readableSecondary, readableStatus } from '../../theme';
@@ -37,6 +37,7 @@ import {
 import { playSound, setSoundEnabled as applySoundPreference } from '../../utils/sounds';
 import { haptic } from '../../utils/haptics';
 import { loadFarmerSetup, saveFarmerSetup } from '../../utils/setupStore';
+import { APP_VERSION } from '../../constants/app-info';
 
 type Node = {
   id: string;
@@ -60,10 +61,6 @@ type LoadState = 'loading' | 'ready' | 'error';
 const STALE_MS = 5 * 60 * 1000;
 // Age ticks locally so the freshness label stays truthful as time passes.
 const AGE_TICK_MS = 30_000;
-// The app's own version, taken from app.json. Kept as a literal because the
-// screen fixture cannot resolve a build-time version import; it is the real
-// shipped value, not a firmware-version-looking string.
-const APP_VERSION = '1.0.0';
 
 function toNode(raw: Record<string, unknown>, index: number): Node {
   const fields = toDeviceFields(raw, `node-${index}`);
@@ -97,6 +94,11 @@ function SettingsScreen() {
     ms?: number;
     detail?: string;
   }>({ state: 'idle' });
+  const navTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (navTimer.current) clearTimeout(navTimer.current);
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -182,7 +184,8 @@ function SettingsScreen() {
       setAccessConfig(mode, setup.remotePbUrl, setup.lanPbUrl);
       showToast(mode === 'auto' ? 'Connection: Auto' : mode === 'local' ? 'Connection: Local' : 'Connection: Remote');
       // Remount the tabs so the data hooks re-probe and re-resolve with the new mode.
-      setTimeout(() => router.replace('/tabs'), 600);
+      if (navTimer.current) clearTimeout(navTimer.current);
+      navTimer.current = setTimeout(() => router.replace('/tabs'), 600);
     } catch {
       showToast('Could not save the connection mode');
     }
@@ -223,7 +226,8 @@ function SettingsScreen() {
       setAccessConfig(accessMode, clean, setup.lanPbUrl);
       setRemoteTest({ state: 'idle' });
       showToast(clean ? 'Remote URL saved' : 'Remote URL cleared');
-      setTimeout(() => router.replace('/tabs'), 500);
+      if (navTimer.current) clearTimeout(navTimer.current);
+      navTimer.current = setTimeout(() => router.replace('/tabs'), 500);
     } catch {
       showToast('Could not save the remote URL');
     }

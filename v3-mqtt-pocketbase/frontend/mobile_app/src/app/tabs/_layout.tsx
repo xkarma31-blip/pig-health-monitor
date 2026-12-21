@@ -5,6 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BottomNav } from '../../components/primitives/BottomNav';
 import { SidebarNav, SIDEBAR_WIDTH, SIDEBAR_RAIL_WIDTH } from '../../components/primitives/SidebarNav';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
+import { useUnreadAlerts } from '../../hooks/useUnreadAlerts';
 
 const SIDEBAR_KEY = 'pigpulse.sidebar.collapsed';
 
@@ -17,6 +18,7 @@ export default function TabLayout() {
   const tier = useBreakpoint();
   const expanded = tier === 'expanded';
   const [collapsed, setCollapsed] = useState(false);
+  const unreadEvents = useUnreadAlerts();
 
   // Rehydrate the sidebar preference (localStorage on web, AsyncStorage on native).
   useEffect(() => {
@@ -55,7 +57,7 @@ export default function TabLayout() {
     <Tabs options={{ screenOptions: TAB_SCREEN_OPTIONS }}>
       {expanded ? (
         <View style={styles.expandedRow}>
-          <SidebarNav collapsed={collapsed} onToggle={toggleSidebar} />
+          <SidebarNav collapsed={collapsed} onToggle={toggleSidebar} unreadEvents={unreadEvents} />
           {/* Absolute insets give the slot a definite height in every engine
               (Firefox resolves % heights against flex-grown boxes as auto,
               which used to push the nav below the fold). flexShrink:1 keeps
@@ -70,7 +72,7 @@ export default function TabLayout() {
             <TabSlot style={styles.slotScroll} />
           </View>
           <View style={styles.navArea}>
-            <BottomNav unreadEvents={0} />
+            <BottomNav unreadEvents={unreadEvents} />
           </View>
         </>
       )}

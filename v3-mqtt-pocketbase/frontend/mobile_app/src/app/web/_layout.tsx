@@ -12,6 +12,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { DesktopBottomNav } from '../../components/primitives/DesktopBottomNav';
 import { useWebTheme, WebThemeProvider } from '../../theme/WebThemeContext';
 import { AuthGuard } from '../../components/AuthGuard';
+import { useUnreadAlerts } from '../../hooks/useUnreadAlerts';
 
 // Inner layout component that uses the theme
 function WebLayoutInner() {
@@ -19,6 +20,7 @@ function WebLayoutInner() {
   const router = useRouter();
   const segments = useSegments();
   const { theme } = useWebTheme();
+  const unreadEvents = useUnreadAlerts();
 
   if (loading) {
     return (
@@ -42,7 +44,7 @@ function WebLayoutInner() {
         <DesktopBottomNav
           active={currentRoute}
           onChange={(next) => router.replace(`/web/${currentRoute === next ? '' : next}`)}
-          unreadEvents={0}
+          unreadEvents={unreadEvents}
         />
       </SafeAreaView>
     </AuthGuard>

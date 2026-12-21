@@ -14,7 +14,7 @@
 import React, { useState } from 'react';
 import { ScrollView, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { useTheme } from '../theme';
+import { useTheme, readableStatus } from '../theme';
 import { ActionButton, SegmentedControl } from '../components/primitives';
 import { getFarmerText, FARMER_LANGS, type FarmerLang } from '../utils/farmerText';
 import { PB_SCAN_CANDIDATES, probePocketBase, saveFarmerSetup } from '../utils/setupStore';
@@ -25,7 +25,8 @@ import { haptic } from '../utils/haptics';
 type TestState = 'idle' | 'testing' | 'ok' | 'fail';
 
 export default function SetupScreen() {
-  const { colors, spacing, radius, typography } = useTheme();
+  const theme = useTheme();
+  const { colors, spacing, radius, typography } = theme;
   const router = useRouter();
   const [lang, setLang] = useState<FarmerLang>('en');
   const t = getFarmerText(lang);
@@ -145,7 +146,7 @@ export default function SetupScreen() {
           <Text style={[typography.body, { color: colors.textSecondary, marginTop: spacing.sm, lineHeight: 24 }]}>
             {t.step1Body}
           </Text>
-          <Text style={[typography.body, { fontWeight: '700', marginTop: spacing.lg }]}>{t.gatewayLabel}</Text>
+          <Text style={[typography.body, { fontWeight: '700', marginTop: spacing.lg, color: colors.textPrimary }]}>{t.gatewayLabel}</Text>
           <TextInput
             value={address}
             onChangeText={setAddress}
@@ -170,19 +171,19 @@ export default function SetupScreen() {
             </ActionButton>
           </View>
           {test === 'testing' && (
-            <Text style={[typography.body, { marginTop: spacing.md }]}>{t.testing}</Text>
+            <Text style={[typography.body, { marginTop: spacing.md, color: colors.textSecondary }]}>{t.testing}</Text>
           )}
           {test === 'ok' && (
             <View style={{ marginTop: spacing.md, backgroundColor: colors.healthySoft, borderRadius: radius.md, padding: spacing.md }}>
-              <Text style={[typography.body, { fontWeight: '700' }]}>{t.testOk}</Text>
+              <Text style={[typography.body, { fontWeight: '700', color: readableStatus(theme, colors.healthy) }]}>{t.testOk}</Text>
               {!!liveNote && (
-                <Text style={[typography.body, { marginTop: 4 }]}>{liveNote}</Text>
+                <Text style={[typography.body, { marginTop: 4, color: colors.textPrimary }]}>{liveNote}</Text>
               )}
             </View>
           )}
           {test === 'fail' && (
             <View style={{ marginTop: spacing.md, backgroundColor: colors.alertSoft, borderRadius: radius.md, padding: spacing.md }}>
-              <Text style={[typography.body, { fontWeight: '700' }]}>{t.testFail}</Text>
+              <Text style={[typography.body, { fontWeight: '700', color: readableStatus(theme, colors.alert) }]}>{t.testFail}</Text>
             </View>
           )}
           <View style={{ marginTop: spacing.lg, gap: spacing.sm }}>
@@ -202,7 +203,7 @@ export default function SetupScreen() {
           <Text style={[typography.body, { color: colors.textSecondary, marginTop: spacing.sm, lineHeight: 24 }]}>
             {t.step2Body}
           </Text>
-          <Text style={[typography.body, { fontWeight: '700', marginTop: spacing.lg }]}>{t.farmLabel}</Text>
+          <Text style={[typography.body, { fontWeight: '700', marginTop: spacing.lg, color: colors.textPrimary }]}>{t.farmLabel}</Text>
           <TextInput
             value={farmName}
             onChangeText={setFarmName}
@@ -211,7 +212,7 @@ export default function SetupScreen() {
             style={inputStyle}
             accessibilityLabel={t.farmLabel}
           />
-          <Text style={[typography.body, { fontWeight: '700', marginTop: spacing.md }]}>{t.penLabel}</Text>
+          <Text style={[typography.body, { fontWeight: '700', marginTop: spacing.md, color: colors.textPrimary }]}>{t.penLabel}</Text>
           <TextInput
             value={penName}
             onChangeText={setPenName}
@@ -234,7 +235,7 @@ export default function SetupScreen() {
       {step === 3 && (
         <View style={{ marginTop: spacing.xl }}>
           <Text style={[typography.h2, { color: colors.textPrimary }]}>{t.step3Title}</Text>
-          <Text style={[typography.body, { marginTop: spacing.sm, lineHeight: 24 }]}>{t.step3BodyHealthy}</Text>
+          <Text style={[typography.body, { marginTop: spacing.sm, lineHeight: 24, color: colors.textSecondary }]}>{t.step3BodyHealthy}</Text>
           <View style={{ marginTop: spacing.lg }}>
             <ActionButton onPress={() => onFinish(false)} accessibilityLabel={t.finishButton}>
               {t.finishButton}

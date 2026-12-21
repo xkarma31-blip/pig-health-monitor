@@ -1,9 +1,19 @@
-import React, { useMemo, useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Dimensions, Platform, Image } from 'react-native';
+import React, { useEffect, useMemo, useRef } from 'react';
+import { View, Text, StyleSheet, Dimensions, Platform } from 'react-native';
 import { useTheme } from '../theme';
 import Svg, { Rect } from 'react-native-svg';
 import { ironRgb } from '../utils/thermal-palette';
 import type { PiFrameData } from '../utils/pi-thermal';
+
+/**
+ * Thermal frame renderer for real sensor data only.
+ *
+ * Live frames arrive as `liveFrame` (Pi console, 768 temperature pixels) or as
+ * a stored `base64Frame` (raw 8-bit thermal evidence attached to an alert).
+ * When neither is present the component shows an explicit "no frame" state —
+ * it never synthesises a placeholder scene that could be mistaken for a
+ * reading.
+ */
 
 function decodeBase64(b64: string): Uint8Array {
   const sanitized = b64.replace(/[^A-Za-z0-9+/]/g, '');
@@ -27,28 +37,18 @@ function decodeBase64(b64: string): Uint8Array {
     const base642 = lookup[sanitized.charCodeAt(i + 1)];
     const base643 = lookup[sanitized.charCodeAt(i + 2)];
     const base644 = lookup[sanitized.charCodeAt(i + 3)];
-    bytes[p++] = (base641 << 2) | (base642 >> 4);
-    if (p < bufferLength) {
-      bytes[p++] = ((base642 & 15) << 4) | (base643 >> 2);
-    }
-    if (p < bufferLength) {
-      bytes[p++] = ((base643 & 3) << 6) | base644;
-    }
+    const bitmap = (base641 << 18) | (base642 << 12) | (base643 << 6) | base644;
+    if (p < bufferLength) bytes[p++] = (bitmap >> 16) & 0xff;
+    if (p < bufferLength) bytes[p++] = (bitmap >> 8) & 0xff;
+    if (p < bufferLength) bytes[p++] = bitmap & 0xff;
   }
   return bytes;
 }
-
-const PEPPA_ICON = 'https://upload.wikimedia.org/wikipedia/en/3/3b/Peppa_Pig_character.png';
 
 interface ThermalLiveViewProps {
   base64Frame?: string;
   /** Latest Pi console frame (768 temperature pixels) — renders the live view. */
   liveFrame?: PiFrameData | null;
-  targetX?: number;
-  targetY?: number;
-  identifiedPig?: string;
-  liveTemp?: number;
-  selectedPigToTrack?: string;
   width?: number;
   height?: number;
   isFullscreen?: boolean;
@@ -56,12 +56,6 @@ interface ThermalLiveViewProps {
 
 const ROWS = 24;
 const COLS = 32;
-
-const PIGS = [
-  { id: 'Pig A (Peppa)', x: 12, y: 8, targetX: 12, targetY: 8, size: 4.8, baseTemp: 38.4, stepTimer: 0 },
-  { id: 'Pig B (Boss Hog)', x: 20, y: 14, targetX: 20, targetY: 14, size: 5.2, baseTemp: 38.1, stepTimer: 0 },
-  { id: 'Pig C (Fever)', x: 8, y: 16, targetX: 8, targetY: 16, size: 4.5, baseTemp: 39.9, stepTimer: 0 },
-];
 
 function getHeatmapColor(value: number): string {
   if (value < 32) {
@@ -135,11 +129,6 @@ function ThermalMarker({ width, height, x, y, label, color }: {
 export function ThermalLiveView({
   base64Frame,
   liveFrame,
-  targetX,
-  targetY,
-  identifiedPig,
-  liveTemp,
-  selectedPigToTrack,
   width = Dimensions.get('window').width - 32,
   height = (width / COLS) * ROWS,
   isFullscreen = false,
@@ -147,85 +136,20 @@ export function ThermalLiveView({
   const canvasRef = useRef<any>(null); // Web-only canvas ref; guarded by Platform.OS === 'web'
   const { colors } = useTheme();
 
-  const [simulatedFrame, setSimulatedFrame] = useState<Uint8Array>(() => new Uint8Array(COLS * ROWS));
-  const [trackerPos, setTrackerPos] = useState({ x: 8, y: 16, temp: 39.9 });
-  const frameCounter = useRef(0);
+  const live = !!(liveFrame && Array.isArray(liveFrame.pixels) && liveFrame.pixels.length >= COLS * ROWS);
 
-  useEffect(() => {
-    if (base64Frame) return;
-
-    const runSimulation = () => {
-      frameCounter.current += 1;
-      PIGS.forEach((pig) => {
-        pig.stepTimer += 1;
-        if (pig.stepTimer > 120 + Math.random() * 60) {
-          pig.stepTimer = 0;
-          if (Math.random() > 0.4) {
-            const shiftX = Math.floor(Math.random() * 3) - 1;
-            const shiftY = Math.floor(Math.random() * 3) - 1;
-            pig.targetX = Math.max(4, Math.min(COLS - 5, pig.targetX + shiftX));
-            pig.targetY = Math.max(4, Math.min(ROWS - 5, pig.targetY + shiftY));
-          }
-        }
-        pig.x += (pig.targetX - pig.x) * 0.05;
-        pig.y += (pig.targetY - pig.y) * 0.05;
-      });
-
-      const newFrame = new Uint8Array(COLS * ROWS);
-      let maxTemp = 36.0;
-      let peakX = 8;
-      let peakY = 16;
-
-      for (let y = 0; y < ROWS; y++) {
-        for (let x = 0; x < COLS; x++) {
-          let baseValue = 30 + Math.random() * 6;
-          PIGS.forEach((pig) => {
-            const dist = Math.sqrt(Math.pow(x - pig.x, 2) + Math.pow(y - pig.y, 2));
-            if (dist < pig.size) {
-              const heatFactor = 1 - dist / pig.size;
-              const pigVal = (pig.baseTemp - 30.0) / 11.0 * 255;
-              const contribution = heatFactor * pigVal;
-              baseValue = Math.max(baseValue, baseValue + contribution * 0.95);
-            }
-          });
-
-          const heatLampDist = Math.sqrt(Math.pow(x - 28, 2) + Math.pow(y - 3, 2));
-          if (heatLampDist < 5) {
-            baseValue = Math.max(baseValue, baseValue + (1 - heatLampDist / 5) * 110);
-          }
-
-          const clampedVal = Math.min(255, Math.max(0, Math.floor(baseValue)));
-          newFrame[y * COLS + x] = clampedVal;
-          const calculatedTemp = 30.0 + (clampedVal / 255) * 11.0;
-          if (calculatedTemp > maxTemp) {
-            maxTemp = calculatedTemp;
-            peakX = x;
-            peakY = y;
-          }
-        }
-      }
-
-      setSimulatedFrame(newFrame);
-      setTrackerPos({ x: peakX, y: peakY, temp: parseFloat(maxTemp.toFixed(1)) });
-    };
-
-    const interval = setInterval(runSimulation, Platform.OS === 'web' ? 66 : 250);
-    return () => clearInterval(interval);
+  const decoded = useMemo(() => {
+    if (!base64Frame) return null;
+    try {
+      const bytes = decodeBase64(base64Frame);
+      return bytes.length >= COLS * ROWS ? bytes : null;
+    } catch (e) {
+      console.error('Failed to decode base64 thermal feed', e);
+      return null;
+    }
   }, [base64Frame]);
 
-  const pixels = useMemo(() => {
-    if (base64Frame) {
-      try {
-        return decodeBase64(base64Frame);
-      } catch (e) {
-        console.error('Failed to decode base64 thermal feed', e);
-        return simulatedFrame;
-      }
-    }
-    return simulatedFrame;
-  }, [base64Frame, simulatedFrame]);
-
-  const live = !!(liveFrame && Array.isArray(liveFrame.pixels) && liveFrame.pixels.length >= COLS * ROWS);
+  const pixels = decoded;
 
   const liveRgb = useMemo(() => {
     if (!live || !liveFrame) return null;
@@ -263,8 +187,8 @@ export function ThermalLiveView({
         imgData.data[i * 4 + 2] = liveRgb[i * 3 + 2];
         imgData.data[i * 4 + 3] = 255;
       }
-    } else {
-      for (let i = 0; i < pixels.length; i++) {
+    } else if (pixels) {
+      for (let i = 0; i < COLS * ROWS; i++) {
         const val = pixels[i];
         const colorStr = getHeatmapColor(val);
         const rgb = colorStr.match(/\d+/g);
@@ -275,109 +199,50 @@ export function ThermalLiveView({
           imgData.data[i * 4 + 3] = 255;
         }
       }
+    } else {
+      ctx.clearRect(0, 0, width, height);
+      return;
     }
     tempCtx.putImageData(imgData, 0, 0);
     // Live console frames render smoothed (matches the Pi console's default);
-    // the labeled demo keeps the chunky pixel look so the two never read alike.
+    // stored evidence frames keep the chunky pixel look so the two never read alike.
     ctx.imageSmoothingEnabled = !!liveRgb;
     ctx.clearRect(0, 0, width, height);
     ctx.drawImage(tempCanvas, 0, 0, width, height);
   }, [pixels, liveRgb, width, height]);
 
-  const pixelSize = width / COLS;
-
-  const closestPig = useMemo(() => {
-    let bestPig = PIGS[2];
-    let minDist = 9999;
-    PIGS.forEach((pig) => {
-      const dist = Math.sqrt(Math.pow(trackerPos.x - pig.x, 2) + Math.pow(trackerPos.y - pig.y, 2));
-      if (dist < minDist) {
-        minDist = dist;
-        bestPig = pig;
-      }
-    });
-    return bestPig;
-  }, [trackerPos.x, trackerPos.y]);
-
-  const selectedPigData = useMemo(() => {
-    if (!selectedPigToTrack) return null;
-    return PIGS.find((p) => p.id === selectedPigToTrack) || null;
-  }, [selectedPigToTrack]);
-
-  const activeX = targetX !== undefined ? targetX : selectedPigData ? Math.round(selectedPigData.x) : trackerPos.x;
-  const activeY = targetY !== undefined ? targetY : selectedPigData ? Math.round(selectedPigData.y) : trackerPos.y;
-  const activePig = identifiedPig !== undefined ? identifiedPig : selectedPigData ? selectedPigData.id : closestPig.id;
-  const activeTemp = liveTemp !== undefined ? liveTemp
-    : targetX !== undefined ? trackerPos.temp
-    : selectedPigData ? selectedPigData.baseTemp
-    : closestPig.id === 'Pig C (Fever)' ? 39.9 : trackerPos.temp;
-
-  const isTracking = activeX !== undefined && activeY !== undefined && !!activePig;
+  const hasFrame = live || pixels !== null;
 
   return (
     <View style={[styles.container, { width, height, backgroundColor: colors.bg, borderRadius: 8 }, isFullscreen && styles.fullscreenContainer]}>
-      {Platform.OS === 'web' ? (
-        <canvas
-          ref={canvasRef}
-          width={width}
-          height={height}
-          style={{ display: 'block', borderRadius: 8 }}
-        />
-      ) : (
-        <View style={styles.mobileGrid} accessibilityLabel="Thermal grid fallback">
-          <Svg width={width} height={height} viewBox="0 0 32 24">
-            {Array.from({ length: ROWS }).map((_, y) =>
-              Array.from({ length: COLS }).map((_, x) => {
-                const idx = y * COLS + x;
-                const fill = liveRgb
-                  ? `rgb(${liveRgb[idx * 3]},${liveRgb[idx * 3 + 1]},${liveRgb[idx * 3 + 2]})`
-                  : getHeatmapColor(pixels[idx]);
-                return <Rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill={fill} />;
-              }),
-            )}
-          </Svg>
-        </View>
-      )}
-
-      {!live && isTracking && activeX !== undefined && activeY !== undefined && (
-        <View
-          style={[
-            styles.boundingBox,
-            {
-              left: Math.max(0, Math.min(width - 10 * pixelSize, (activeX - 5) * pixelSize)),
-              top: Math.max(0, Math.min(height - 6 * pixelSize, (activeY - 3) * pixelSize)),
-              width: 10 * pixelSize,
-              height: 6 * pixelSize,
-              borderColor: colors.info,
-            },
-          ]}
-        >
-          <View style={[styles.corner, styles.topLeft]} />
-          <View style={[styles.corner, styles.topRight]} />
-          <View style={[styles.corner, styles.bottomLeft]} />
-          <View style={[styles.corner, styles.bottomRight]} />
-        </View>
-      )}
-
-      {!live && isTracking && activeX !== undefined && activeY !== undefined && (
-        <View
-          style={[
-            styles.trackerLabel,
-            {
-              left: Math.max(0, Math.min(width - 120, (activeX - 5) * pixelSize)),
-              top: Math.max(0, Math.min(height - 85, (activeY - 3) * pixelSize - 42)),
-            },
-          ]}
-        >
-          <Image source={{ uri: PEPPA_ICON }} style={styles.peppaCursor} resizeMode="contain" />
-          <View style={[
-            styles.bubble,
-            { backgroundColor: activeTemp >= 39.5 ? colors.alert : colors.accent, borderColor: colors.white, shadowColor: colors.shadow },
-          ]}>
-            <Text style={[styles.trackerLabelText, { color: colors.onAccent }]}>
-              🎯 {activePig} ({activeTemp}°C)
-            </Text>
+      {hasFrame ? (
+        Platform.OS === 'web' ? (
+          <canvas
+            ref={canvasRef}
+            width={width}
+            height={height}
+            style={{ display: 'block', borderRadius: 8 }}
+          />
+        ) : (
+          <View style={styles.mobileGrid} accessibilityLabel="Thermal frame">
+            <Svg width={width} height={height} viewBox="0 0 32 24">
+              {Array.from({ length: ROWS }).map((_, y) =>
+                Array.from({ length: COLS }).map((_, x) => {
+                  const idx = y * COLS + x;
+                  const fill = liveRgb
+                    ? `rgb(${liveRgb[idx * 3]},${liveRgb[idx * 3 + 1]},${liveRgb[idx * 3 + 2]})`
+                    : getHeatmapColor(pixels?.[idx] ?? 0);
+                  return <Rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill={fill} />;
+                }),
+              )}
+            </Svg>
           </View>
+        )
+      ) : (
+        <View style={styles.emptyState}>
+          <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
+            No thermal frame available
+          </Text>
         </View>
       )}
 
@@ -402,28 +267,25 @@ export function ThermalLiveView({
         </>
       ) : null}
 
-      <View style={[styles.hudOverlay, { backgroundColor: colors.overlay }]}>
-        {liveFrame && live ? (
-          <>
-            <Text style={[styles.hudText, { color: colors.accent }]}>
-              LIVE · MLX90640 32×24 · {(liveFrame.fps ?? 0).toFixed(1)} FPS
-            </Text>
-            <Text style={[styles.hudText, { color: colors.accent }]}>
-              IRON PALETTE · RANGE {liveFrame.min.toFixed(1)}–{liveFrame.max.toFixed(1)}°C
-            </Text>
-          </>
-        ) : base64Frame ? (
-          <>
-            <Text style={[styles.hudText, { color: colors.accent }]}>FPS: 15 (SENSOR RATE) | RES: 32x24 RAW MAT</Text>
-            <Text style={[styles.hudText, { color: colors.accent }]}>MLX90640 PEN SENSOR (PIXELATED MODE)</Text>
-          </>
-        ) : (
-          <>
-            <Text style={[styles.hudText, { color: colors.accent }]}>SIMULATED PREVIEW | RES: 32x24</Text>
-            <Text style={[styles.hudText, { color: colors.accent }]}>NO SENSOR STREAM — DEMO FRAME</Text>
-          </>
-        )}
-      </View>
+      {hasFrame && (
+        <View style={[styles.hudOverlay, { backgroundColor: colors.overlay }]}>
+          {live && liveFrame ? (
+            <>
+              <Text style={[styles.hudText, { color: colors.accent }]}>
+                LIVE · MLX90640 32×24 · {(liveFrame.fps ?? 0).toFixed(1)} FPS
+              </Text>
+              <Text style={[styles.hudText, { color: colors.accent }]}>
+                IRON PALETTE · RANGE {liveFrame.min.toFixed(1)}–{liveFrame.max.toFixed(1)}°C
+              </Text>
+            </>
+          ) : (
+            <>
+              <Text style={[styles.hudText, { color: colors.accent }]}>CAPTURED FRAME | RES: 32x24</Text>
+              <Text style={[styles.hudText, { color: colors.accent }]}>MLX90640 STORED EVIDENCE</Text>
+            </>
+          )}
+        </View>
+      )}
     </View>
   );
 }
@@ -431,7 +293,7 @@ export function ThermalLiveView({
 const styles = StyleSheet.create({
   container: {
     position: 'relative',
-    overflow: 'visible',
+    overflow: 'hidden',
   },
   fullscreenContainer: {
     borderRadius: 0,
@@ -440,45 +302,14 @@ const styles = StyleSheet.create({
   mobileGrid: {
     flex: 1,
   },
-  boundingBox: {
-    position: 'absolute',
-    borderWidth: 2,
-    borderRadius: 6,
-    backgroundColor: 'transparent',
-  },
-  corner: {
-    position: 'absolute',
-    width: 8,
-    height: 8,
-  },
-  topLeft: { top: -2, left: -2, borderTopWidth: 3, borderLeftWidth: 3 },
-  topRight: { top: -2, right: -2, borderTopWidth: 3, borderRightWidth: 3 },
-  bottomLeft: { bottom: -2, left: -2, borderBottomWidth: 3, borderLeftWidth: 3 },
-  bottomRight: { bottom: -2, right: -2, borderBottomWidth: 3, borderRightWidth: 3 },
-  trackerLabel: {
-    position: 'absolute',
+  emptyState: {
+    flex: 1,
     alignItems: 'center',
-    zIndex: 1000,
+    justifyContent: 'center',
   },
-  peppaCursor: {
-    width: 44,
-    height: 44,
-    marginBottom: -4,
-  },
-  bubble: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
-    borderWidth: 1,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.8,
-    shadowRadius: 4,
-    elevation: 4,
-  },
-  trackerLabelText: {
-    fontSize: 10,
-    fontWeight: '900',
-    letterSpacing: 0.5,
+  emptyText: {
+    fontSize: 13,
+    fontWeight: '600',
   },
   hudOverlay: {
     position: 'absolute',

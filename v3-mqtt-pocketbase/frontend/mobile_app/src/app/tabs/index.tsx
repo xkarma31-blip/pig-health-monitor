@@ -1,4 +1,4 @@
-import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshControl, ScrollView, Text, TouchableOpacity, View, StyleSheet } from 'react-native';
 import { useFocusEffect, useIsFocused, useRouter } from 'expo-router';
 
@@ -234,6 +234,11 @@ function HomeScreen() {
   const [farmName, setFarmName] = useState('');
   const [penName, setPenName] = useState('');
   const [deviceNames, setDeviceNames] = useState<Record<string, string>>({});
+  const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (refreshTimer.current) clearTimeout(refreshTimer.current);
+  }, []);
 
   // Skeleton: shown for at least 300 ms (no flash), and until the first data
   // arrives — but never longer than 850 ms.
@@ -328,7 +333,8 @@ function HomeScreen() {
   const onRefresh = () => {
     setRefreshing(true);
     reconnect();
-    setTimeout(() => setRefreshing(false), 1200);
+    if (refreshTimer.current) clearTimeout(refreshTimer.current);
+    refreshTimer.current = setTimeout(() => setRefreshing(false), 1200);
   };
 
   // Plain-language notice when something is genuinely not working, so the app

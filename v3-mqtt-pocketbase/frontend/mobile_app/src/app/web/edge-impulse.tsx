@@ -1,47 +1,9 @@
-import React, { Suspense, lazy } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
-import { useTheme } from '../../theme';
+import { Redirect } from 'expo-router';
 
-// Lazy load the heavy Edge Impulse component
-const EdgeImpulseHeavy = lazy(() => import('./edge-impulse-heavy'));
-
-export default function EdgeImpulseWebScreen() {
-  useTheme();
-
-  return (
-    <View style={styles.container}>
-      <Suspense fallback={
-        <View style={styles.loadingContainer}>
-          <Text style={styles.loadingText}>Loading Edge Impulse AI...</Text>
-          <Text style={styles.subText}>Initializing machine learning models</Text>
-        </View>
-      }>
-        <EdgeImpulseHeavy />
-      </Suspense>
-    </View>
-  );
+/**
+ * Retired mock Edge Impulse screen. Analytics hosts the real
+ * CoughClassifierCard backed by the Pi cough status endpoint.
+ */
+export default function EdgeImpulseWebRedirect() {
+  return <Redirect href="/web/analytics" />;
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  loadingText: {
-    fontSize: 18,
-    color: '#333',
-    fontWeight: '500',
-    marginBottom: 8,
-  },
-  subText: {
-    fontSize: 14,
-    color: '#666',
-    textAlign: 'center',
-    paddingHorizontal: 20,
-  },
-});

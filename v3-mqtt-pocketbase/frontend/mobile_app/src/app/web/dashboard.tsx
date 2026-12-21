@@ -7,7 +7,6 @@ import {
   SafeAreaView,
   TouchableOpacity,
   RefreshControl,
-  Alert,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { pbList } from '../../utils/pocketbase';
@@ -41,6 +40,7 @@ export default function DashboardScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [confirmLogout, setConfirmLogout] = useState(false);
   const [lastRefresh, setLastRefresh] = useState<Date>(new Date());
   const [herdAvg, setHerdAvg] = useState<number | null>(null);
 
@@ -54,8 +54,15 @@ export default function DashboardScreen() {
         pbList('pigs', { sort: 'created', perPage: 200 }),
         pbList('telemetry', { sort: '-created', perPage: 60 }),
       ]);
+      // Skin-domain scene centre (`center`) is the live thermal reading;
+      // `temperature` is legacy and reads 0 on current Pi rows.
       const temps = teleRes.items
-        .map((r) => Number((r as Record<string, unknown>).temperature))
+        .map((r) => {
+          const rec = r as Record<string, unknown>;
+          const center = Number(rec.center);
+          const temp = Number(rec.temperature);
+          return Number.isFinite(center) && center > 0 ? center : temp;
+        })
         .filter((n) => Number.isFinite(n) && n > 0);
       setHerdAvg(temps.length ? temps.reduce((a, b) => a + b, 0) / temps.length : null);
       const mapped: PigData[] = pigRes.items.map((r) => {
@@ -110,15 +117,15 @@ export default function DashboardScreen() {
   }, [refresh]);
 
   const handlePigPress = (pigId: string) => {
-    router.push(`/web/nodes/${pigId}`);
+    router.push(`/web/pigs?pig=${encodeURIComponent(pigId)}`);
   };
 
   const handleAddPig = () => {
-    router.push('/web/nodes');
+    router.push('/tabs/roster');
   };
 
   const handleViewEvents = () => {
-    router.push('/web/events');
+    router.push('/tabs/events');
   };
 
   const handleViewAnalytics = () => {
@@ -126,22 +133,16 @@ export default function DashboardScreen() {
   };
 
   const handleViewAI = () => {
-    router.push('/web/edge-impulse');
+    router.push('/web/analytics');
   };
 
   const handleLogout = () => {
-    Alert.alert(
-      'Sign Out',
-      'Are you sure you want to sign out?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Sign Out',
-          style: 'destructive',
-          onPress: () => logout(),
-        },
-      ]
-    );
+    setConfirmLogout(true);
+  };
+
+  const confirmSignOut = async () => {
+    setConfirmLogout(false);
+    await logout();
   };
 
   const stats = useMemo(() => {
@@ -235,15 +236,45 @@ export default function DashboardScreen() {
               </Text>
             </View>
             <TouchableOpacity
-              style={[styles.logoutBtn, { backgroundColor: theme.colors.surface }]}
+              style={[styles.logoutBtn, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}
               onPress={handleLogout}
               accessibilityLabel="Sign out"
-              accessibilityHint="Sign out of your account"
+              accessibilityHint="Asks for confirmation before signing out"
               accessibilityRole="button"
             >
               <Text style={{ color: theme.colors.textPrimary }}>Sign Out</Text>
             </TouchableOpacity>
           </View>
+
+          {confirmLogout && (
+            <View
+              style={[styles.confirmCard, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}
+              accessibilityLiveRegion="polite"
+            >
+              <Text style={[styles.confirmTitle, { color: theme.colors.textPrimary }]}>Sign out?</Text>
+              <Text style={[styles.confirmBody, { color: theme.colors.textSecondary }]}>
+                You will need to sign in again to view the admin dashboard.
+              </Text>
+              <View style={styles.confirmActions}>
+                <TouchableOpacity
+                  style={[styles.confirmBtn, { backgroundColor: theme.colors.background, borderColor: theme.colors.border }]}
+                  onPress={() => setConfirmLogout(false)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Cancel sign out"
+                >
+                  <Text style={{ color: theme.colors.textPrimary, fontWeight: '600' }}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.confirmBtn, { backgroundColor: theme.colors.error, borderColor: theme.colors.error }]}
+                  onPress={confirmSignOut}
+                  accessibilityRole="button"
+                  accessibilityLabel="Confirm sign out"
+                >
+                  <Text style={{ color: theme.colors.white, fontWeight: '700' }}>Sign Out</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
 
           {/* Health Overview */}
           <View style={styles.section}>
@@ -276,19 +307,21 @@ export default function DashboardScreen() {
             <View style={[styles.tempCard, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
               <View style={styles.tempHeader}>
                 <TemperatureIcon size={24} color={theme.colors.primary} />
-                <Text style={[styles.tempTitle, { color: theme.colors.textPrimary }]}>Average Herd Temperature</Text>
+                <Text style={[styles.tempTitle, { color: theme.colors.textPrimary }]}>Average Scene Temperature</Text>
               </View>
               <Text style={[styles.tempValue, { color: theme.colors.textPrimary }]}>
                 {herdAvg != null ? formatTemperature(herdAvg) : '—'}
               </Text>
               <Text style={[styles.tempSubtitle, { color: theme.colors.textSecondary }]}>
-                Normal range: 38.7°C - 39.8°C
+                Skin screening: fever ≥ 37.5°C · hyperthermia ≥ 39.5°C
               </Text>
               <View style={styles.tempIndicator}>
-                <View style={[styles.tempBar, {
-                  width: `${Math.min(100, Math.max(0, (stats.avgTemp - 38) / 3 * 100))}%`,
-                  backgroundColor: getTemperatureColor(stats.avgTemp, theme)
-                }]} />
+                {herdAvg != null && (
+                  <View style={[styles.tempBar, {
+                    width: `${Math.min(100, Math.max(0, (herdAvg - 34.3) / (39.5 - 34.3) * 100))}%`,
+                    backgroundColor: getTemperatureColor(herdAvg, theme)
+                  }]} />
+                )}
               </View>
             </View>
           </View>
@@ -317,7 +350,12 @@ export default function DashboardScreen() {
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
               <Text style={[styles.sectionTitle, { color: theme.colors.textPrimary }]}>Recent Pigs</Text>
-              <TouchableOpacity onPress={handleAddPig}>
+              <TouchableOpacity
+                onPress={handleAddPig}
+                accessibilityRole="button"
+                accessibilityLabel="Enroll a new pig"
+                style={styles.seeAllBtn}
+              >
                 <Text style={[styles.seeAll, { color: theme.colors.primary }]}>Add New</Text>
               </TouchableOpacity>
             </View>
@@ -337,7 +375,7 @@ export default function DashboardScreen() {
                   accessibilityLabel="Retry loading pigs data"
                   accessibilityHint="Tap to reload pig monitoring data"
                 >
-                  <Text style={styles.retryBtnText}>Retry</Text>
+                  <Text style={[styles.retryBtnText, { color: theme.colors.white }]}>Retry</Text>
                 </TouchableOpacity>
               </View>
             ) : pigs.length === 0 ? (
@@ -352,7 +390,7 @@ export default function DashboardScreen() {
                   accessibilityLabel="Add new pig"
                   accessibilityHint="Navigate to pig registration screen"
                 >
-                  <Text style={styles.primaryBtnText}>Add Pig</Text>
+                  <Text style={[styles.primaryBtnText, { color: theme.colors.onAccent }]}>Add Pig</Text>
                 </TouchableOpacity>
               </View>
             ) : (
@@ -399,8 +437,9 @@ export default function DashboardScreen() {
 }
 
 function getTemperatureColor(temp: number, theme: { colors: { success: string; warning: string; error: string } }) {
-  if (temp < 38.5) return theme.colors.success;
-  if (temp < 39.8) return theme.colors.warning;
+  // Skin-domain thresholds, matching thermal-pi/config.py.
+  if (temp < 37.5) return theme.colors.success;
+  if (temp < 39.5) return theme.colors.warning;
   return theme.colors.error;
 }
 
@@ -418,7 +457,12 @@ const styles = StyleSheet.create({
   headerLeft: { flex: 1 },
   greeting: { fontSize: 24, fontWeight: '700', marginBottom: 4 },
   subtitle: { fontSize: 14, lineHeight: 20 },
-  logoutBtn: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 8, borderWidth: 1 },
+  logoutBtn: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 8, borderWidth: 1, minHeight: 44, justifyContent: 'center' },
+  confirmCard: { padding: 16, borderRadius: 12, borderWidth: 1, marginBottom: 20 },
+  confirmTitle: { fontSize: 16, fontWeight: '700' },
+  confirmBody: { fontSize: 14, marginTop: 4 },
+  confirmActions: { flexDirection: 'row', gap: 10, marginTop: 12 },
+  confirmBtn: { flex: 1, minHeight: 44, borderRadius: 8, borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
   section: { marginBottom: 32 },
   sectionTitle: { fontSize: 20, fontWeight: '600', marginBottom: 16 },
   sectionHeader: {
@@ -428,6 +472,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   seeAll: { fontSize: 14, fontWeight: '500' },
+  seeAllBtn: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 },
   statsCard: {
     padding: 20,
     borderRadius: 16,
@@ -494,7 +539,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   retryBtn: { marginTop: 12, paddingHorizontal: 24, paddingVertical: 10, borderRadius: 8 },
-  retryBtnText: { color: '#fff', fontWeight: '600' },
+  retryBtnText: { fontWeight: '600' },
   empty: {
     padding: 40,
     borderRadius: 16,
@@ -505,7 +550,7 @@ const styles = StyleSheet.create({
   emptyText: { fontSize: 18, fontWeight: '600', textAlign: 'center' },
   emptySubtext: { fontSize: 14, textAlign: 'center', marginTop: 4 },
   primaryBtn: { paddingHorizontal: 32, paddingVertical: 12, borderRadius: 8 },
-  primaryBtnText: { color: '#fff', fontWeight: '600', fontSize: 16 },
+  primaryBtnText: { fontWeight: '600', fontSize: 16 },
   pigList: { gap: 12 },
   pigCard: {
     flexDirection: 'row',

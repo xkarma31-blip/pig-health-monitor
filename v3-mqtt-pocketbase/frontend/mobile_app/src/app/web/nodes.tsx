@@ -1,38 +1,97 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, ScrollView, TouchableOpacity } from 'react-native';
-import { useTheme } from '../../theme';
-import { type SchemeOverride } from '../../theme';
+import React, { useEffect, useState } from 'react';
+import {
+  View,
+  Text,
+  ScrollView,
+  TouchableOpacity,
+  StyleSheet,
+  ActivityIndicator,
+} from 'react-native';
+import { useRouter } from 'expo-router';
+import { useTheme, readableStatus, type SchemeOverride } from '../../theme';
 import { useAuth } from '../../hooks/useAuth';
+import { subscribeSensors } from '../../utils/pocketbase-data';
+import { telemetryTime } from '../../utils/telemetry-time';
+import {
+  deviceFreshness,
+  freshnessLabel,
+  formatFirmware,
+  formatRssi,
+  toDeviceFields,
+} from '../../utils/device-record';
 import { playSound } from '../../utils/sounds';
 import { haptic } from '../../utils/haptics';
+import { APP_VERSION } from '../../constants/app-info';
 
-import { ListGroup, Skeleton, EmptyState, SegmentedControl } from '../../components/primitives';
+import { ListGroup, EmptyState, SegmentedControl, ChevronRightIcon, SensorGridIcon, AlertIcon } from '../../components/primitives';
 import { AuthBanner } from '../../components/shared/AuthBanner';
-import { SensorGridIcon, ChevronRightIcon } from '../../components/primitives/Icons';
 
-type Node = { id: string; name: string; version: string; battery: string; rssi: string; online: boolean };
+type NodeRow = {
+  id: string;
+  name: string;
+  kind: 'thermal' | 'acoustic';
+  firmware: string;
+  rssi: string;
+  /** Device-reported acquisition time in ms; NaN when unknown. */
+  lastSeenMs: number;
+};
 
-const NODES: Node[] = [
-  { id: 'node-b', name: 'Node B (MLX90640)', version: 'v2.0-DIAGNOSTIC', battery: '84%', rssi: '-45 dBm', online: true },
-  { id: 'node-a', name: 'Node A (INMP441)', version: 'v2.0-DIAGNOSTIC', battery: '42%', rssi: '-52 dBm', online: true },
-];
+const STALE_MS = 5 * 60 * 1000;
+const AGE_TICK_MS = 30_000;
+
+function toRow(sensor: Record<string, unknown>, index: number): NodeRow {
+  const fields = toDeviceFields(sensor, `node-${index}`);
+  const kind = String(sensor.type || '').toLowerCase() === 'acoustic' || /mic|acoustic/i.test(fields.name)
+    ? 'acoustic'
+    : 'thermal';
+  return {
+    id: fields.id,
+    name: fields.name,
+    kind,
+    firmware: formatFirmware(fields.firmware),
+    rssi: formatRssi(fields.rssiDbm),
+    lastSeenMs: telemetryTime(fields.lastSeenRaw),
+  };
+}
 
 export default function NodesScreen() {
   const { user } = useAuth();
-  const { colors, spacing, radius, typography } = useTheme();
-  const { schemeOverride, setSchemeOverride } = useTheme();
+  const router = useRouter();
+  const theme = useTheme();
+  const { colors, spacing, radius, typography, schemeOverride, setSchemeOverride } = theme;
 
-  const [loading, setLoading] = useState(true);
+  const [nodes, setNodes] = useState<NodeRow[]>([]);
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [reloadKey, setReloadKey] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
-    const t = setTimeout(() => setLoading(false), 1050);
-    return () => clearTimeout(t);
+    const t = setInterval(() => setNow(Date.now()), AGE_TICK_MS);
+    return () => clearInterval(t);
   }, []);
+
+  useEffect(() => {
+    let alive = true;
+    const unsub = subscribeSensors(
+      (sensors) => {
+        if (!alive) return;
+        setNodes(sensors.map((s, i) => toRow(s as unknown as Record<string, unknown>, i)));
+        setState('ready');
+      },
+      () => {
+        if (alive) setState('error');
+      },
+    );
+    return () => {
+      alive = false;
+      unsub();
+    };
+  }, [reloadKey]);
 
   const openLogin = () => {
     playSound('tap');
     haptic('light');
-    // Web navigation would go here
+    router.push('/login');
   };
 
   return (
@@ -40,82 +99,102 @@ export default function NodesScreen() {
       {!user && (
         <AuthBanner
           title="Not authenticated"
-          message="Log in to sync live data"
+          message="Log in to view device details"
           buttonLabel="LOG IN"
           onPress={openLogin}
         />
       )}
 
-      <Text style={typography.h1}>Hardware Nodes</Text>
+      <Text style={[typography.h1, { color: colors.textPrimary }]}>Hardware Nodes</Text>
+      <Text style={[typography.bodySmall, { color: colors.textSecondary, marginTop: 4 }]}>
+        Devices registered in PocketBase. Freshness uses each device's reported time.
+      </Text>
 
-      {/* Hardware nodes */}
       <View style={{ marginTop: spacing.xl }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 8 }}>
-          <Text style={[typography.caption, { color: colors.textMuted }]}>Hardware nodes</Text>
-          <Text style={[typography.bodySmall, { color: colors.textMuted, fontSize: 12.5 }]}>{NODES.length} active</Text>
+          <Text style={[typography.caption, { color: colors.textSecondary }]}>Hardware nodes</Text>
+          <Text style={[typography.bodySmall, { color: colors.textSecondary }]}>{nodes.length} registered</Text>
         </View>
-        {loading ? (
-          <Skeleton rows={2} />
-        ) : NODES.length === 0 ? (
+
+        {state === 'loading' ? (
+          <View style={{ paddingVertical: spacing.xl, alignItems: 'center' }}>
+            <ActivityIndicator color={colors.accent} />
+            <Text style={[typography.bodySmall, { color: colors.textSecondary, marginTop: spacing.sm }]}>Loading nodes…</Text>
+          </View>
+        ) : state === 'error' ? (
           <ListGroup>
             <EmptyState
-              icon={<SensorGridIcon size={16} color={colors.accent} />}
+              icon={<AlertIcon size={24} color={colors.alert} />}
+              title="Nodes unavailable"
+              message="Could not read the devices collection. Check the connection and retry."
+            />
+            <View style={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.lg }}>
+              <TouchableOpacity
+                onPress={() => { setState('loading'); setReloadKey((k) => k + 1); }}
+                style={[styles.retryBtn, { backgroundColor: colors.accent, borderRadius: radius.sm }]}
+                accessibilityRole="button"
+                accessibilityLabel="Retry loading nodes"
+              >
+                <Text style={[typography.body, { color: colors.onAccent, fontWeight: '700' }]}>Retry</Text>
+              </TouchableOpacity>
+            </View>
+          </ListGroup>
+        ) : nodes.length === 0 ? (
+          <ListGroup>
+            <EmptyState
+              icon={<SensorGridIcon size={24} color={colors.accent} />}
               title="No hardware connected"
               message="Pair a thermal or acoustic sensor node to start collecting data."
             />
           </ListGroup>
         ) : (
           <ListGroup>
-            {NODES.map((node) => (
-              <View key={node.id} style={{ padding: spacing.md }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                  <View style={{ backgroundColor: colors.successContainer, borderRadius: radius.sm, width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginRight: spacing.md }}>
-                    <SensorGridIcon size={16} color={colors.healthy} />
+            {nodes.map((node) => {
+              const freshness = deviceFreshness(node.lastSeenMs, now, STALE_MS);
+              const label = freshnessLabel(freshness);
+              const tone =
+                freshness === 'recent'
+                  ? readableStatus(theme, colors.healthy)
+                  : freshness === 'stale'
+                    ? readableStatus(theme, colors.watch)
+                    : colors.textSecondary;
+              return (
+                <View key={node.id} style={{ padding: spacing.md }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    <View style={{ backgroundColor: colors.accentSoft, borderRadius: radius.sm, width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginRight: spacing.md }}>
+                      <SensorGridIcon size={18} color={colors.accent} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[typography.h2, { color: colors.textPrimary }]}>{node.name}</Text>
+                      <Text style={[typography.bodySmall, { color: colors.textSecondary, marginTop: 2 }]}>
+                        {node.kind === 'acoustic' ? 'Acoustic node' : 'Thermal node'} · {node.id}
+                      </Text>
+                    </View>
                   </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[typography.h2, { color: colors.textPrimary }]}>{node.name}</Text>
-                    <Text style={[typography.bodySmall, { color: colors.textMuted, marginTop: 2, fontSize: 12.5 }]}>
-                      {node.version}
-                    </Text>
-                  </View>
-                  <View
-                    style={{
-                      width: 12,
-                      height: 12,
-                      borderRadius: 6,
-                      backgroundColor: colors.healthy,
-                      shadowColor: colors.healthy,
-                      shadowOpacity: 0.8,
-                      shadowRadius: 8,
-                      shadowOffset: { width: 0, height: 0 },
-                    }}
-                  />
-                </View>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing.md }}>
-                  <View>
-                    <Text style={[typography.label, { color: colors.textMuted, fontSize: 11 }]}>Battery</Text>
-                    <Text style={[typography.body, { color: colors.textPrimary, marginTop: 3, fontWeight: '600' }]}>{node.battery}</Text>
-                  </View>
-                  <View>
-                    <Text style={[typography.label, { color: colors.textMuted, fontSize: 11 }]}>Signal</Text>
-                    <Text style={[typography.body, { color: colors.textPrimary, marginTop: 3, fontWeight: '600' }]}>{node.rssi}</Text>
-                  </View>
-                  <View>
-                    <Text style={[typography.label, { color: colors.textMuted, fontSize: 11 }]}>Status</Text>
-                    <Text style={[typography.body, { color: colors.healthy, marginTop: 3, fontWeight: '600' }]}>
-                      {node.online ? 'Active' : 'Offline'}
-                    </Text>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing.md }}>
+                    <View>
+                      <Text style={[typography.bodySmall, { color: colors.textSecondary }]}>Firmware</Text>
+                      <Text style={[typography.body, { color: colors.textPrimary, marginTop: 2, fontWeight: '600' }]}>{node.firmware}</Text>
+                    </View>
+                    <View>
+                      <Text style={[typography.bodySmall, { color: colors.textSecondary }]}>Signal</Text>
+                      <Text style={[typography.body, { color: colors.textPrimary, marginTop: 2, fontWeight: '600' }]}>{node.rssi}</Text>
+                    </View>
+                    <View>
+                      <Text style={[typography.bodySmall, { color: colors.textSecondary }]}>Status</Text>
+                      <Text style={[typography.body, { color: tone, marginTop: 2, fontWeight: '600' }]}>{label}</Text>
+                    </View>
                   </View>
                 </View>
-              </View>
-            ))}
+              );
+            })}
           </ListGroup>
         )}
       </View>
 
       {/* Appearance */}
       <View style={{ marginTop: spacing.xl }}>
-        <Text style={[typography.caption, { color: colors.textMuted, marginBottom: spacing.sm }]}>Appearance</Text>
+        <Text style={[typography.caption, { color: colors.textSecondary, marginBottom: spacing.sm }]}>Appearance</Text>
         <SegmentedControl
           options={[
             { key: 'system', label: 'System' },
@@ -133,7 +212,7 @@ export default function NodesScreen() {
 
       {/* Account */}
       <View style={{ marginTop: spacing.xl }}>
-        <Text style={[typography.caption, { color: colors.textMuted, marginBottom: spacing.sm }]}>Account</Text>
+        <Text style={[typography.caption, { color: colors.textSecondary, marginBottom: spacing.sm }]}>Account</Text>
         <ListGroup>
           <TouchableOpacity
             style={{ flexDirection: 'row', alignItems: 'center', padding: spacing.md, minHeight: 44 }}
@@ -143,17 +222,23 @@ export default function NodesScreen() {
             accessibilityHint="Navigates to login screen"
             accessibilityRole="button"
           >
-            <Text style={[typography.h2, { color: colors.textPrimary, flex: 1, fontSize: 15 }]}>Log in</Text>
-            <ChevronRightIcon size={16} color={colors.textMuted} />
+            <Text style={[typography.h2, { color: colors.textPrimary, flex: 1, fontSize: 15 }]}>
+              {user ? `Signed in as ${user.email || user.displayName || 'admin'}` : 'Log in'}
+            </Text>
+            <ChevronRightIcon size={16} color={colors.textSecondary} />
           </TouchableOpacity>
         </ListGroup>
       </View>
 
       {/* About */}
       <View style={{ marginTop: spacing.xl }}>
-        <Text style={[typography.caption, { color: colors.textMuted, marginBottom: spacing.sm }]}>About</Text>
-        <Text style={[typography.bodySmall, { color: colors.textMuted }]}>Pigpulse · v2.1.0</Text>
+        <Text style={[typography.caption, { color: colors.textSecondary, marginBottom: spacing.sm }]}>About</Text>
+        <Text style={[typography.bodySmall, { color: colors.textSecondary }]}>PigPulse · v{APP_VERSION}</Text>
       </View>
     </ScrollView>
   );
 }
+
+const styles = StyleSheet.create({
+  retryBtn: { minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
+});
