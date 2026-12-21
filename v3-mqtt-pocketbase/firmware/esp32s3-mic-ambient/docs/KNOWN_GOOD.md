@@ -9,9 +9,11 @@ Firmware ID: `pigpulse-mic-sht45-otaguard-20261218a`, confirmed on the wire via
 
 The `20261218a` build staged on 2026-12-18 (source in `arduino/esp32s3_telemetry/`,
 committed 2026-12-21 on `capstone-remediation-20261113`): +106 lines over the
-2026-11-19 live image, adding the `backoff_queue.h` audio-path resilience queue on
-top of the `ota_guard_*` anti-brick mechanism (15-min self-test window, 30 s
-WiFi+TCP hold, rescue AP) from the `20261118c` lineage.
+2026-11-19 live image, adding the `backoff_queue.h` telemetry backoff queue —
+buffers ≤800 B telemetry docs through reconnects (1–60 s jittered exponential
+backoff) — on top of the `ota_guard_*` anti-brick mechanism (15-min self-test
+window, 30 s WiFi+TCP hold, rescue AP) from the `20261118c` lineage. Note the
+raw audio stream is NOT buffered: a TCP outage remains an audio gap.
 
 ### Measured post-flash evidence (2026-12-21)
 

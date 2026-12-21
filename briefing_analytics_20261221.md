@@ -116,6 +116,13 @@ Both queries re-run post-index; numbers are measured.
 - **Resilience demonstrated (measured events):** self-healing alert pipeline
   (STALL→RECOVER), firmware auto-rollback guard exercised during a mid-transfer WiFi
   drop (board stayed connected at 99.9 % nonzero through the failed upload).
+- **Sensor VDD power-cycle 2026-12-21 13:43 PST (measured):** Pi reboot cleared the
+  MLX90640 I2C fault storm — **0 sensor errors since boot** (vs constant corrupt-frame
+  bursts before), `first frame OK (center=51.34 °C)`. ESP audio stream auto-reconnected
+  **~32 s after boot**; audio gate minted 61 s post-boot. Transport honesty: TCP
+  guarantees integrity/order (checksummed, retransmitted), and telemetry docs are
+  buffered through reconnects — but raw audio frames during a TCP outage are lost at
+  the source (no audio buffering in RAM); measured outage exposure today ≈ 32 s.
 
 **Bottom line:** both devices are defense-ready. The dataset is ~2.8 M telemetry rows,
 ~37 K alerts, ~297 K scored cough windows with 1,107 archived clips, and every claim
