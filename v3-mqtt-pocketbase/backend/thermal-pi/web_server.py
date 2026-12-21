@@ -978,8 +978,9 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, "application/json", body)
             return
         if path == "/ambient":
-            body = json.dumps(ambient_ingest.get().snapshot(),
-                              separators=(",", ":")).encode()
+            snap = ambient_ingest.get().snapshot()
+            # Include the top-level freshness block
+            body = json.dumps(snap, separators=(",", ":")).encode()
             self._send(200, "application/json", body)
             return
         if path == "/esp/stream":
@@ -1119,12 +1120,25 @@ class Handler(BaseHTTPRequestHandler):
                 f"NOT connected (bindError={esp['bindError']})"
             )
             amb = ambient_ingest.get().snapshot()
-            if amb["temperature"] is None and amb["humidity"] is None:
+            # Determine "fresh" boolean: true only when state is "live".
+            # A stale/retained reading is NOT fresh, even though the value is
+            # still held for display (2026-12-18 freshness contract).
+            fresh = amb["state"] == "live"
+            # Use the LABELLED objects for the display text: the legacy flat
+            # keys are nulled when the reading is not live, so reading them
+            # here would print "temp=None" and hide the last-known value.
+            tinfo = amb.get("temperatureInfo") or {}
+            hinfo = amb.get("humidityInfo") or {}
+            tval = tinfo.get("value")
+            hval = hinfo.get("value")
+            fage = (amb.get("freshness") or {}).get("ageS")
+            fsrc = (amb.get("freshness") or {}).get("source") or "none"
+            if tval is None and hval is None:
                 amb_state = f"{amb['state']} (no SHT45 reading in telemetry)"
             else:
                 amb_state = (
-                    f"{amb['state']} temp={amb['temperature']}C "
-                    f"hum={amb['humidity']}% age={amb['ambientAgeS']}s"
+                    f"{amb['state']} temp={tval}C hum={hval}% "
+                    f"age={fage}s source={fsrc}"
                 )
             lines = [
                 "PigPulse Raspberry Pi 4B MLX90640 Thermal",
@@ -1146,11 +1160,43 @@ class Handler(BaseHTTPRequestHandler):
                 f"Dashboard URL: {url_hint}",
                 f"ESP32-S3 mic: {esp_state}",
                 f"Ambient (SHT45): {amb_state}",
+                f"Fresh: {'yes' if fresh else 'no'}",
                 f"Thermal MQTT: {_publisher.status()}",
                 "",
                 f"Last error: {_last_error}",
             ]
             self._send(200, "text/plain; charset=utf-8", ("\n".join(lines) + "\n").encode())
+            return
+        if path == "/health.json":
+            # Machine-readable health. The plain-text /health above stays the
+            # operator view; this variant exists so automations (and the
+            # mobile app) can assert freshness without parsing text.
+            # ``fresh`` is top-level and means: the ambient reading is live.
+            amb = ambient_ingest.get().snapshot()
+            esp = esp_audio_ingest.get().status()
+            fresh = amb["state"] == "live"
+            body = json.dumps({
+                "ok": True,
+                "fresh": fresh,
+                "ambient": amb,
+                "esp": {
+                    "connected": bool(esp.get("connected")),
+                    "peer": esp.get("peer"),
+                    "rate": esp.get("rate"),
+                    "nonzeroPct": esp.get("nonzeroPct"),
+                },
+                "thermal": {
+                    "sensorReady": bool(_reader.is_ready()),
+                    "frameValid": bool(_last_ok),
+                    "frames": _reader.frames(),
+                    "measuredFps": round(_fps_ema, 2),
+                    "readMs": _read_ms,
+                    "refreshHzSetting": config.REFRESH_HZ,
+                    "frameAgeS": round(_reader.frame_age_s(), 1),
+                },
+                "serverTimeMs": int(time.time() * 1000),
+            }, separators=(",", ":")).encode()
+            self._send(200, "application/json", body)
             return
         if path in ("/audio", "/audio/status", "/audio/stream", "/audio/record",
                     "/audio/recordings", "/audio/file"):

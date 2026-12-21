@@ -62,6 +62,9 @@ class AmbientStateTests(unittest.TestCase):
         s = self.ing.snapshot()
         self.assertEqual(s["state"], "no-data")
         self.assertIsNone(s["temperature"])
+        self.assertIsNone(s["humidity"])
+        self.assertFalse(s["isLive"])
+        self.assertFalse(s["freshness"]["live"])
 
     def test_esp_online_without_ambient_keys_is_sht_missing(self):
         self.ing._connected = True
@@ -70,7 +73,15 @@ class AmbientStateTests(unittest.TestCase):
         self.assertEqual(s["state"], "sht-missing")
         self.assertIsNone(s["temperature"])
         self.assertIsNone(s["humidity"])
+        # isLive must be False when no ambient keys
+        self.assertFalse(s["isLive"])
+        self.assertFalse(s["freshness"]["live"])
+        # micOnline is True because ESP is online (mic:true), but state is sht-missing
         self.assertTrue(s["micOnline"])
+        # Explicit labelled objects show state=sht-missing, isLive=False
+        self.assertEqual(s["temperatureInfo"]["state"], "sht-missing")
+        self.assertEqual(s["temperatureInfo"]["isLive"], False)
+        self.assertEqual(s["temperatureInfo"]["source"], "none")
 
     # ---- happy path -----------------------------------------------------
 
@@ -80,16 +91,41 @@ class AmbientStateTests(unittest.TestCase):
                   '"temperature":34.09,"humidity":65.07}')
         s = self.ing.snapshot()
         self.assertEqual(s["state"], "live")
-        self.assertTrue(s["ok"])
+        self.assertTrue(s["isLive"])
+        self.assertTrue(s["freshness"]["live"])
         self.assertAlmostEqual(s["temperature"], 34.09)
         self.assertAlmostEqual(s["humidity"], 65.07)
+        # Legacy flat keys are null when not live, but are the actual values when live
+        self.assertIsNotNone(s["temperature"])
+        self.assertIsNotNone(s["humidity"])
         self.assertEqual(s["device"], "s3-mic-01")
         self.assertEqual(s["ambientCount"], 1)
+        # Explicit labelled objects carry the full freshness metadata
+        self.assertEqual(s["temperatureInfo"]["isLive"], True)
+        self.assertEqual(s["temperatureInfo"]["state"], "live")
+        self.assertEqual(s["temperatureInfo"]["source"], "mqtt")
+        self.assertEqual(s["humidityInfo"]["isLive"], True)
 
     def test_humidity_only_still_counts(self):
         self.ing._connected = True
         self.feed('{"mic":true,"humidity":65.0}')
-        self.assertEqual(self.ing.snapshot()["state"], "live")
+        s = self.ing.snapshot()
+        self.assertEqual(s["state"], "live")
+        self.assertTrue(s["isLive"])
+        self.assertTrue(s["freshness"]["live"])
+        # Legacy flat keys: humidity is present, temperature is null
+        self.assertIsNotNone(s["humidity"])
+        self.assertIsNone(s["temperature"])
+        # Explicit labelled objects
+        self.assertEqual(s["humidityInfo"]["isLive"], True)
+        self.assertEqual(s["humidityInfo"]["value"], 65.0)
+        self.assertEqual(s["humidityInfo"]["source"], "mqtt")
+        # A field we hold no value for is NOT live and has no source.
+        self.assertIsNone(s["temperatureInfo"]["value"])
+        self.assertFalse(s["temperatureInfo"]["isLive"])
+        self.assertEqual(s["temperatureInfo"]["source"], "none")
+        # The top-level freshness block reports the provenance we DO have.
+        self.assertEqual(s["freshness"]["source"], "mqtt")
 
     def test_keyless_message_between_reads_keeps_live(self):
         """Regression (found live on the Pi 2026-11-03): the ESP attaches the
@@ -109,8 +145,23 @@ class AmbientStateTests(unittest.TestCase):
         self.rewind(ai.LIVE_S + 15.0)          # fresh enough for the ESP...
         s = self.ing.snapshot()
         self.assertEqual(s["state"], "stale")  # ...but the SHT read is old
-        self.assertTrue(s["ok"])               # values exist; state marks staleness
+        self.assertFalse(s["ok"])              # ok is true ONLY when live, not stale
+        self.assertFalse(s["isLive"])
+        self.assertFalse(s["freshness"]["live"])
         self.assertGreater(s["ambientAgeS"], ai.LIVE_S)
+        # Legacy flat keys are null when not live
+        self.assertIsNone(s["temperature"])
+        self.assertIsNone(s["humidity"])
+        # Explicit labelled objects show isLive=False and state=stale
+        self.assertEqual(s["temperatureInfo"]["isLive"], False)
+        self.assertEqual(s["temperatureInfo"]["state"], "stale")
+        # The last-known value stays visible in the labelled object so the UI
+        # can render it DIMMED + labelled "stale" instead of blanking it.
+        self.assertAlmostEqual(s["temperatureInfo"]["value"], 34.09)
+        self.assertAlmostEqual(s["humidityInfo"]["value"], 65.07)
+        # ...and the top-level block marks it as not live.
+        self.assertFalse(s["freshness"]["live"])
+        self.assertGreater(s["freshness"]["ageS"], ai.LIVE_S)
 
     def test_ambient_silent_beyond_offline_window_is_sht_missing(self):
         self.ing._connected = True
@@ -118,7 +169,14 @@ class AmbientStateTests(unittest.TestCase):
         self.rewind_ambient_only(ai.OFFLINE_S + 30.0)   # ESP still publishing
         s = self.ing.snapshot()
         self.assertEqual(s["state"], "sht-missing")
-        self.assertAlmostEqual(s["temperature"], 33.4)  # old value is kept
+        # Legacy flat keys are null when not live
+        self.assertIsNone(s["temperature"])
+        self.assertIsNone(s["humidity"])
+        # Explicit labelled objects show state=sht-missing, isLive=False
+        self.assertEqual(s["temperatureInfo"]["state"], "sht-missing")
+        self.assertEqual(s["temperatureInfo"]["isLive"], False)
+        self.assertEqual(s["humidityInfo"]["state"], "sht-missing")
+        self.assertEqual(s["humidityInfo"]["isLive"], False)
 
     def test_silent_beyond_offline_window_is_esp_offline(self):
         self.ing._connected = True
@@ -126,8 +184,13 @@ class AmbientStateTests(unittest.TestCase):
         self.rewind(ai.OFFLINE_S + 60.0)
         s = self.ing.snapshot()
         self.assertEqual(s["state"], "esp-offline")
-        # Values are kept for display — the state, not erasure, marks them old.
-        self.assertAlmostEqual(s["temperature"], 34.09)
+        # The last-known value stays available for the labelled UI path, but
+        # the legacy flat key is nulled and isLive is False — the value must
+        # never be presented as current.
+        self.assertAlmostEqual(s["temperatureInfo"]["value"], 34.09)
+        self.assertFalse(s["temperatureInfo"]["isLive"])
+        self.assertEqual(s["temperatureInfo"]["state"], "esp-offline")
+        self.assertIsNone(s["temperature"])
         # micOnline describes the live claim, not the last message ever seen.
         # Measured 2026-12-17: /ambient said micOnline=true with ageS=36252.9
         # while /esp/status said connected=false — the last message (10 h old)
@@ -154,9 +217,22 @@ class AmbientStateTests(unittest.TestCase):
         self.assertFalse(s["micOnline"])
         self.assertIsNone(s["ageS"])
         self.assertEqual(s["msgCount"], 0)
-        # Values are still shown (last known), but not advertised as fresh.
-        self.assertAlmostEqual(s["temperature"], 29.72)
-        self.assertAlmostEqual(s["humidity"], 77.59)
+        # Legacy flat keys are null when not live (retained replay)
+        self.assertIsNone(s["temperature"])
+        self.assertIsNone(s["humidity"])
+        # isLive must be False for retained replays
+        self.assertFalse(s["isLive"])
+        self.assertFalse(s["freshness"]["live"])
+        # Explicit labelled objects show source=retained and isLive=False
+        self.assertEqual(s["temperatureInfo"]["source"], "retained")
+        self.assertEqual(s["temperatureInfo"]["isLive"], False)
+        self.assertEqual(s["humidityInfo"]["source"], "retained")
+        self.assertEqual(s["humidityInfo"]["isLive"], False)
+        # The last-known value stays visible for the labelled UI path.
+        self.assertAlmostEqual(s["temperatureInfo"]["value"], 29.72)
+        self.assertAlmostEqual(s["humidityInfo"]["value"], 77.59)
+        self.assertEqual(s["freshness"]["source"], "retained")
+        self.assertFalse(s["freshness"]["live"])
         self.assertIsNone(s["lastAmbientWall"])
 
     def test_retained_lwt_replay_is_esp_offline(self):
@@ -167,6 +243,77 @@ class AmbientStateTests(unittest.TestCase):
         s = self.ing.snapshot()
         self.assertEqual(s["state"], "esp-offline")
         self.assertFalse(s["micOnline"])
+
+    # ---- freshness labelling contract (2026-12-18) -----------------------
+
+    def test_legacy_thi_keys_are_null_when_not_live(self):
+        """THI must not be presented as a current reading when the underlying
+        temperature/humidity pair is stale or missing."""
+        self.ing._connected = True
+        self.feed('{"mic":true,"temperature":34.09,"humidity":65.07}')
+        live = self.ing.snapshot()
+        self.assertIsNotNone(live["thi"])
+        self.assertIsNotNone(live["thiClass"])
+        self.rewind(ai.LIVE_S + 15.0)
+        stale = self.ing.snapshot()
+        self.assertEqual(stale["state"], "stale")
+        self.assertIsNone(stale["thi"])
+        self.assertIsNone(stale["thiClass"])
+        # ...but the labelled THI object keeps the last-known value.
+        self.assertIsNotNone(stale["thiInfo"]["value"])
+        self.assertFalse(stale["thiInfo"]["isLive"])
+
+    def test_freshness_block_reports_age_and_update_time(self):
+        self.ing._connected = True
+        self.feed('{"mic":true,"temperature":34.09,"humidity":65.07}')
+        s = self.ing.snapshot()
+        f = s["freshness"]
+        self.assertEqual(f["state"], "live")
+        self.assertTrue(f["live"])
+        self.assertEqual(f["source"], "mqtt")
+        self.assertIsNotNone(f["ageS"])
+        self.assertLess(f["ageS"], ai.LIVE_S)
+        self.assertIsNotNone(f["updatedAtMs"])
+        self.assertEqual(f["thresholds"]["liveS"], ai.LIVE_S)
+        self.assertEqual(f["thresholds"]["offlineS"], ai.OFFLINE_S)
+        # updatedAtMs is the wall time of the last ambient read we hold
+        # (truncated to whole milliseconds, so allow up to 1 ms).
+        self.assertAlmostEqual(f["updatedAtMs"] / 1000.0,
+                               s["lastAmbientWall"], places=2)
+        self.assertIn("reading within freshness window", f["stateReason"])
+
+    def test_freshness_block_for_no_data(self):
+        self.ing._connected = True
+        s = self.ing.snapshot()
+        f = s["freshness"]
+        self.assertEqual(f["state"], "no-data")
+        self.assertFalse(f["live"])
+        self.assertEqual(f["source"], "none")
+        self.assertIsNone(f["ageS"])
+        self.assertIsNone(f["updatedAtMs"])
+
+    def test_ok_is_live_only(self):
+        self.ing._connected = True
+        self.feed('{"mic":true,"temperature":34.09,"humidity":65.07}')
+        self.assertTrue(self.ing.snapshot()["ok"])
+        self.rewind(ai.LIVE_S + 15.0)
+        s = self.ing.snapshot()
+        self.assertFalse(s["ok"])
+        self.assertFalse(s["isLive"])
+        self.assertFalse(s["freshness"]["live"])
+
+    def test_retained_replay_does_not_overwrite_a_live_value(self):
+        """A retained replay must never replace a value we already received
+        live (it is older, by definition)."""
+        self.ing._connected = True
+        self.feed('{"mic":true,"temperature":34.09,"humidity":65.07}')
+        self.ing._on_message(None, None, FakeMsg(
+            '{"mic":true,"temperature":11.11,"humidity":22.22}', retain=True,
+        ))
+        s = self.ing.snapshot()
+        self.assertAlmostEqual(s["temperatureInfo"]["value"], 34.09)
+        self.assertEqual(s["temperatureInfo"]["source"], "mqtt")
+        self.assertTrue(s["isLive"])
 
     def test_retained_replay_does_not_refresh_a_dead_stream(self):
         self.ing._connected = True
@@ -188,8 +335,13 @@ class AmbientStateTests(unittest.TestCase):
         self.feed('{"mic":true,"temperature":29.72,"humidity":77.59}')
         s = self.ing.snapshot()
         self.assertEqual(s["state"], "live")
+        self.assertTrue(s["isLive"])
+        self.assertTrue(s["freshness"]["live"])
         self.assertTrue(s["micOnline"])
         self.assertEqual(s["msgCount"], 1)
+        # Explicit labelled objects show live state
+        self.assertEqual(s["temperatureInfo"]["isLive"], True)
+        self.assertEqual(s["humidityInfo"]["isLive"], True)
 
     def test_lwt_marks_mic_offline(self):
         self.ing._connected = True
@@ -205,14 +357,39 @@ class AmbientStateTests(unittest.TestCase):
         self.feed('{"mic":false,"rms":0,"peak":0,"sr":48000}')  # retained will
         s = self.ing.snapshot()
         self.assertEqual(s["state"], "esp-offline")
-        self.assertAlmostEqual(s["temperature"], 34.09)
-        self.assertAlmostEqual(s["humidity"], 65.07)
+        # Legacy flat keys are null when not live (esp-offline)
+        self.assertIsNone(s["temperature"])
+        self.assertIsNone(s["humidity"])
+        # isLive must be False for esp-offline
+        self.assertFalse(s["isLive"])
+        self.assertFalse(s["freshness"]["live"])
+        # Explicit labelled objects show state=esp-offline, isLive=False and
+        # keep the last-known value. ``source`` is the PROVENANCE of the held
+        # value (it arrived on a live MQTT publish), not a liveness claim —
+        # liveness is isLive/state, both False here.
+        self.assertEqual(s["temperatureInfo"]["state"], "esp-offline")
+        self.assertEqual(s["temperatureInfo"]["isLive"], False)
+        self.assertEqual(s["temperatureInfo"]["source"], "mqtt")
+        self.assertAlmostEqual(s["temperatureInfo"]["value"], 34.09)
+        self.assertEqual(s["humidityInfo"]["state"], "esp-offline")
+        self.assertEqual(s["humidityInfo"]["isLive"], False)
+        self.assertEqual(s["humidityInfo"]["source"], "mqtt")
+        self.assertAlmostEqual(s["humidityInfo"]["value"], 65.07)
 
     def test_esp_recovery_returns_to_live(self):
         self.ing._connected = True
         self.feed('{"mic":false,"rms":0,"peak":0,"sr":48000}')
         self.feed('{"mic":true,"temperature":34.10,"humidity":65.00}')
-        self.assertEqual(self.ing.snapshot()["state"], "live")
+        s = self.ing.snapshot()
+        self.assertEqual(s["state"], "live")
+        self.assertTrue(s["isLive"])
+        self.assertTrue(s["freshness"]["live"])
+        # Legacy flat keys have the live values
+        self.assertAlmostEqual(s["temperature"], 34.10)
+        self.assertAlmostEqual(s["humidity"], 65.00)
+        # Explicit labelled objects show live state
+        self.assertEqual(s["temperatureInfo"]["isLive"], True)
+        self.assertEqual(s["humidityInfo"]["isLive"], True)
 
     # ---- source discipline: only ESP telemetry feeds the card ------------
 
@@ -246,8 +423,13 @@ class AmbientStateTests(unittest.TestCase):
                       topic=self.PI_THERMAL_TOPIC)
         s = self.ing.snapshot()
         self.assertEqual(s["state"], "esp-offline")
-        self.assertAlmostEqual(s["temperature"], 34.09)
-        self.assertAlmostEqual(s["humidity"], 65.07)
+        # The SHT45 last-known value survives in the labelled object (marked
+        # not-live), and the MLX estimate (31.9) never appears anywhere.
+        self.assertAlmostEqual(s["temperatureInfo"]["value"], 34.09)
+        self.assertAlmostEqual(s["humidityInfo"]["value"], 65.07)
+        self.assertFalse(s["temperatureInfo"]["isLive"])
+        self.assertIsNone(s["temperature"])
+        self.assertNotEqual(s["temperatureInfo"]["value"], 31.9)
         self.assertEqual(s["device"], "s3-mic-01")
         self.assertEqual(s["msgCount"], 2)              # ESP + LWT only
 
@@ -294,8 +476,17 @@ class AmbientStateTests(unittest.TestCase):
         self.feed(self.TRAILING_COMMA_PAYLOAD)
         s = self.ing.snapshot()
         self.assertEqual(s["state"], "live")
+        self.assertTrue(s["isLive"])
+        self.assertTrue(s["freshness"]["live"])
         self.assertAlmostEqual(s["temperature"], 34.25, places=2)
         self.assertAlmostEqual(s["humidity"], 65.50, places=2)
+        # Legacy flat keys are the actual values when live (not null)
+        self.assertIsNotNone(s["temperature"])
+        self.assertIsNotNone(s["humidity"])
+        # Explicit labelled objects carry the readings
+        self.assertEqual(s["temperatureInfo"]["isLive"], True)
+        self.assertEqual(s["temperatureInfo"]["value"], 34.25)
+        self.assertEqual(s["humidityInfo"]["isLive"], True)
         self.assertEqual(s["ambientCount"], 1)
         self.assertEqual(s["msgCount"], 1)
 
@@ -314,6 +505,19 @@ class AmbientStateTests(unittest.TestCase):
         self.assertTrue(s["micOnline"])
         self.assertEqual(s["state"], "sht-missing")
         self.assertEqual(s["ambientCount"], 0)
+        # isLive must be False when no ambient keys arrived
+        self.assertFalse(s["isLive"])
+        self.assertFalse(s["freshness"]["live"])
+        # Legacy flat keys are null when not live
+        self.assertIsNone(s["temperature"])
+        self.assertIsNone(s["humidity"])
+        # Explicit labelled objects show state=sht-missing, isLive=False, source=none
+        self.assertEqual(s["temperatureInfo"]["state"], "sht-missing")
+        self.assertEqual(s["temperatureInfo"]["isLive"], False)
+        self.assertEqual(s["temperatureInfo"]["source"], "none")
+        self.assertEqual(s["humidityInfo"]["state"], "sht-missing")
+        self.assertEqual(s["humidityInfo"]["isLive"], False)
+        self.assertEqual(s["humidityInfo"]["source"], "none")
 
 
 class TolerantJsonTests(unittest.TestCase):

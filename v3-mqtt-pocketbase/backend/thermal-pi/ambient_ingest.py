@@ -48,8 +48,25 @@ STATE MODEL (what /ambient and the dashboard card show):
   happened to carry keys. Reading the latest message flips a healthy sensor
   to sht-missing between reads; the regression test covers that.
 
-  "ok" in the snapshot means "an ambient reading arrived recently" (live or
-  stale) — consumers that must not act on an old value check state == "live".
+  FRESHNESS LABELLING (effective 2026-12-18):
+    — Every ambient field (temperature, humidity, thi, thiClass) is exposed
+      both as a legacy flat key AND as an explicit labelled object.
+    — The legacy flat keys (temperature / humidity / thi / thiClass) are
+      set to ``null`` when the reading is NOT live; this means a null value
+      can never be mistaken for a live number — legacy consumers see null
+      instead of a stale number.
+    — The explicit labelled objects (temperatureInfo / humidityInfo / thiInfo)
+      carry the full freshness metadata: {value, ageS, state, source, isLive}.
+    — A top-level ``freshness`` block is provided: {state, stateReason,
+      ageS, live, source, updatedAtMs, thresholds:{liveS, offlineS}}.
+    — ``ok`` is redefined: true ONLY when the reading is live (isLive===true).
+      The old semantic of "ok = live OR stale" is removed; add
+      ``isLive`` as the new explicit boolean.  Code that previously checked
+      ``snapshot()["ok"]`` must now check ``snapshot()["isLive"]`` or
+      ``snapshot()["freshness"]["live"]``.
+    — Retained MQTT messages are flagged: source === "retained" and state
+      must NOT be "live" (a retained replay is at best stale/unknown).
+      The existing retained-replay guard in _on_message is reused.
 
 Singleton contract matches esp_audio_ingest: get() / ensure_started().
 """
@@ -92,7 +109,22 @@ TOPIC = "pig/+/telemetry"
 
 
 class AmbientIngest:
-    """Last-known ambient state from pig/+/telemetry, with an age clock."""
+    """Last-known ambient state from pig/+/telemetry, with an age clock.
+
+    FRESHNESS LABELLING (see module docstring):
+      - Legacy flat keys (temperature / humidity / thi / thiClass) are null
+        when the reading is NOT live; they are safe to check for "is this live?"
+        because null can never be mistaken for a number.
+      - Explicit labelled objects (temperatureInfo / humidityInfo / thiInfo)
+        carry {value, ageS, state, source, isLive} — these are the source of
+        truth for freshness-aware consumers.
+      - A top-level freshness block is provided: {state, stateReason, ageS,
+        live, source, updatedAtMs, thresholds:{liveS, offlineS}}.
+      - ``ok`` is true ONLY when isLive is true (state == "live").
+        The old semantic "ok = live OR stale" is removed.
+      - Retained MQTT messages carry source === "retained" and state is
+        never "live".
+    """
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -110,6 +142,13 @@ class AmbientIngest:
         self._msg_count = 0
         self._ambient_count = 0
         self._error = ""
+        # Provenance of the values currently held, PER FIELD:
+        #   True  -> the value was seeded by an MQTT retained replay
+        #             (last-known, NEVER fresh)
+        #   False -> the value came from a live (non-retained) publish
+        # These drive snapshot()'s source label ("retained" vs "mqtt").
+        self._temp_retained: bool = False
+        self._hum_retained: bool = False
 
     # ---- lifecycle -----------------------------------------------------
 
@@ -211,16 +250,24 @@ class AmbientIngest:
                 else:
                     # A replay seeds display values only if this process has
                     # no live value yet; it never overwrites a fresh reading.
-                    if not retained or self._temperature is None:
+                    if not retained:
                         self._temperature = new_t
+                        self._temp_retained = False
+                    elif self._temperature is None:
+                        self._temperature = new_t
+                        self._temp_retained = True
             if h_present:
                 try:
                     new_h = float(payload["humidity"])
                 except (TypeError, ValueError):
                     h_present = False
                 else:
-                    if not retained or self._humidity is None:
+                    if not retained:
                         self._humidity = new_h
+                        self._hum_retained = False
+                    elif self._humidity is None:
+                        self._humidity = new_h
+                        self._hum_retained = True
             # Values are kept after they stop arriving (a glitch must not blank
             # the card) — freshness is expressed by the state, not by erasure.
             if (t_present or h_present) and not retained:
@@ -231,6 +278,36 @@ class AmbientIngest:
     # ---- readout -------------------------------------------------------
 
     def snapshot(self) -> dict:
+        """Return the current ambient state with explicit freshness labelling.
+
+        Returns
+        -------
+        dict
+            A dict with the following structure (all keys are always present):
+
+            Legacy flat keys (set to ``null`` when not live):
+                temperature, humidity, thi, thiClass
+
+            Explicit labelled objects (always carry metadata):
+                temperatureInfo  := {value, ageS, state, source, isLive}
+                humidityInfo     := {value, ageS, state, source, isLive}
+                thiInfo          := {value, ageS, state, source, isLive}
+
+            Top-level freshness block:
+                freshness := {
+                    state, stateReason, ageS, live, source,
+                    updatedAtMs, thresholds: {liveS, offlineS}
+                }
+
+            ``source`` is the PROVENANCE of the held value
+            ("mqtt" | "retained" | "none") — never a liveness signal.
+            Liveness is ``state == "live"`` / ``isLive`` / ``freshness.live``.
+            A retained replay always yields source="retained" and live=False.
+
+            Other fields retained from prior version:
+                ok, device, micOnline, msgCount, ambientCount,
+                mqttConnected, mqttBroker, lastAmbientWall, error
+        """
         now = time.monotonic()
         with self._lock:
             connected = self._connected
@@ -244,14 +321,15 @@ class AmbientIngest:
             msg_count = self._msg_count
             ambient_count = self._ambient_count
             error = self._error
+            last_msg_wall = self._last_msg_wall
+            temp_retained = self._temp_retained
+            hum_retained = self._hum_retained
 
+        # Compute ages
         age_msg = (now - last_msg) if last_msg is not None else None
         age_amb = (now - last_amb) if last_amb is not None else None
 
-        # State is decided by AGES, not by the latest message's key set: the
-        # ESP only attaches the ambient keys to some messages (see module
-        # docstring), so "latest message had no keys" is normal and must not
-        # read as a missing sensor.
+        # --- State machine (identical logic to prior version) ---
         if not connected:
             state = "mqtt-offline"
         elif mic is False:
@@ -269,11 +347,7 @@ class AmbientIngest:
         else:
             state = "stale"
 
-        # Temperature-Humidity Index (THI) from the SHT45 pair — heat-stress
-        # metric standard for swine (livestock literature). Present ONLY when
-        # both values exist; never fabricated from one alone.
-        #   THI = (1.8T + 32) - (0.55 - 0.0055*RH) * (1.8T - 26)   [RH in %]
-        # Bands: <74 ok | 74-78 mild | 78-82 moderate | >=82 severe.
+        # --- THI computation (only when both temp and hum exist) ---
         thi = None
         thi_class = None
         if temp is not None and hum is not None:
@@ -283,19 +357,127 @@ class AmbientIngest:
                          "mild" if thi < 78 else
                          "moderate" if thi < 82 else "severe")
 
-        return {
+        # --- Freshness-labelled per-field objects ---
+        # Each object: {value, ageS, state, source, isLive}
+        #   - value: the reading we hold. It is ALWAYS returned when we hold
+        #     one (stale values stay visible, they are simply marked), so a
+        #     consumer can render "last known" instead of a blank.
+        #   - ageS: age of the held reading in seconds (null when unknown)
+        #   - state: the current state-machine value
+        #   - source: PROVENANCE of the held value, not freshness:
+        #       "mqtt"     -> arrived on a live (non-retained) publish
+        #       "retained" -> seeded from an MQTT retained replay (last known)
+        #       "none"     -> we hold no value for this field
+        #   - isLive: true ONLY when state == "live"
+        # Freshness is expressed by ``state`` + ``isLive`` + ``ageS``;
+        # ``source`` alone must never be used to infer liveness.
+
+        def _make_info(value, age, state_val, retained_flag):
+            """Build a {value, ageS, state, source, isLive} dict for one field."""
+            if value is None:
+                return {
+                    "value": None,
+                    "ageS": None,
+                    "state": state_val,
+                    "source": "none",
+                    "isLive": False,
+                }
+            source = "retained" if retained_flag else "mqtt"
+            return {
+                "value": value,
+                "ageS": round(age, 1) if age is not None else None,
+                "state": state_val,
+                "source": source,
+                "isLive": state_val == "live",
+            }
+
+        temp_info = _make_info(temp, age_amb, state, temp_retained)
+        hum_info = _make_info(hum, age_amb, state, hum_retained)
+
+        # THI is only valid when both temp and hum are present
+        if temp is not None and hum is not None:
+            thi_val = thi
+            thi_age = age_amb
+            thi_retained = temp_retained or hum_retained
+        else:
+            thi_val = None
+            thi_age = None
+            thi_retained = False
+        thi_info = _make_info(thi_val, thi_age, state, thi_retained)
+
+        # --- Top-level freshness block ---
+        # {state, stateReason, ageS, live, source, updatedAtMs, thresholds:{liveS, offlineS}}
+        freshness_age = age_amb if age_amb is not None else age_msg
+        # stateReason: human-readable reason for the state
+        if state == "live":
+            state_reason = "reading within freshness window"
+        elif state == "stale":
+            state_reason = f"last ambient read {round(age_amb, 1) if age_amb is not None else '?'} s ago (> LIVE_S={LIVE_S})"
+        elif state == "sht-missing":
+            state_reason = "no ambient keys in recent ESP telemetry"
+        elif state == "esp-offline":
+            state_reason = "mic:false signal (ESP reports offline)"
+        elif state == "no-data":
+            state_reason = "no telemetry received yet"
+        else:  # mqtt-offline
+            state_reason = "MQTT broker link down"
+
+        freshness = {
             "state": state,
-            "ok": state in ("live", "stale"),
+            "stateReason": state_reason,
+            "ageS": round(freshness_age, 1) if freshness_age is not None else None,
+            "live": state == "live",
+            # Provenance of the held reading, NOT freshness:
+            #   "retained" -> the value was seeded by an MQTT retained replay
+            #                 (last known; live is always false in that case)
+            #   "mqtt"     -> the value arrived on a live publish
+            #   "none"     -> we hold no reading
+            "source": ("retained" if (temp_retained or hum_retained) else
+                       ("mqtt" if (temp is not None or hum is not None) else "none")),
+            # Wall-clock time of the last ambient read we hold (null if none).
+            "updatedAtMs": int(last_amb_wall * 1000) if last_amb_wall else None,
+            "thresholds": {
+                "liveS": LIVE_S,
+                "offlineS": OFFLINE_S,
+            },
+        }
+
+        # --- ``ok`` redefined: true ONLY when isLive ---
+        # The old line was:  "ok": state in ("live", "stale")
+        # New:  "ok" mirrors "isLive" at the top level for backwards compat,
+        #        but consumers should use "isLive" or "freshness.live".
+        is_live = (state == "live")
+
+        return {
+            # --- State machine result ---
+            "state": state,
+
+            # --- isLive: true ONLY when state == "live" ---
+            "isLive": is_live,
+
+            # --- Legacy flat keys (null when not live, source of truth is the
+            #     explicit labelled objects below) ---
+            "temperature": temp if is_live else None,
+            "humidity": hum if is_live else None,
+            "thi": thi if is_live else None,
+            "thiClass": thi_class if is_live else None,
+
+            # --- Explicit labelled freshness objects ---
+            "temperatureInfo": temp_info,
+            "humidityInfo": hum_info,
+            "thiInfo": thi_info,
+
+            # --- Top-level freshness block ---
+            "freshness": freshness,
+
+            # ``ok`` is now an alias for ``isLive`` at the top level.
+            # Old code that checked ``snapshot()["ok"]`` will still work but
+            # now means "is this live?" only — stale returns false.
+            "ok": is_live,
+
+            # --- Remaining fields from prior version ---
             "device": device,
-            # A live claim, not the last message ever seen: a mic that has not
-            # reported for OFFLINE_S is offline even if its last payload said
-            # mic:true (measured 2026-12-17: micOnline=true with ageS=36252.9
-            # while /esp/status connected=false).
             "micOnline": mic is True and age_msg is not None and age_msg <= OFFLINE_S,
-            "temperature": temp,
-            "humidity": hum,
-            "thi": thi,
-            "thiClass": thi_class,
             "ageS": round(age_msg, 1) if age_msg is not None else None,
             "ambientAgeS": round(age_amb, 1) if age_amb is not None else None,
             "lastAmbientWall": last_amb_wall,

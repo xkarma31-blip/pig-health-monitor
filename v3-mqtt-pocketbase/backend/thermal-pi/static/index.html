@@ -158,6 +158,20 @@
     .statePill { display: inline-block; padding: 5px 14px; border-radius: 999px; font-weight: 800; font-size: 14px; letter-spacing: 0.4px; }
     .statePill.on  { background: #065f46; color: #6ee7b7; border: 1px solid #10b981; }
     .statePill.off { background: #4c1d24; color: #fca5a5; border: 1px solid #b91c1c; }
+
+    /* --- ambient freshness badge (2026-12-18) ---------------------------
+       Every ambient number on this dashboard is labelled with how fresh it
+       is. A stale / retained reading is DIMMED and never shown as LIVE. */
+    .freshPill { display: inline-block; padding: 3px 12px; border-radius: 999px;
+                 font-weight: 800; font-size: 13px; letter-spacing: 0.6px;
+                 border: 1px solid transparent; white-space: nowrap; }
+    .freshPill.live    { background: #065f46; color: #6ee7b7; border-color: #10b981; }
+    .freshPill.stale   { background: #4a3410; color: #fcd34d; border-color: #d97706; }
+    .freshPill.offline { background: #4c1d24; color: #fca5a5; border-color: #b91c1c; }
+    .freshPill.nodata  { background: #2a2f3a; color: #cbd5e1; border-color: #64748b; }
+    .freshHead { display: flex; flex-direction: column; align-items: flex-end;
+                 gap: 6px; flex: 0 0 auto; }
+    .staleValue { opacity: 0.45; }
     .bigVerdict { font-size: 38px; font-weight: 800; letter-spacing: 1px; line-height: 1.1; }
 
     .strip {
@@ -457,7 +471,10 @@
               <div class="cardState" id="ambText">Checking ambient…</div>
               <div class="cardSub" id="ambSub">SHT45 on s3-mic-01, seen live over MQTT</div>
             </div>
-            <span class="dot" id="ambDot"></span>
+            <div class="freshHead">
+              <span class="freshPill nodata" id="ambFresh">CHECKING</span>
+              <span class="dot" id="ambDot"></span>
+            </div>
           </div>
           <div class="cardBody">
             <div class="statGrid">
@@ -979,27 +996,78 @@ micSetModeText(null);
 
 /* ---------- ambient panel (SHT45 on the ESP32-S3, via /ambient) ---------- */
 const AMBIENT_POLL_MS = 4000;
+/* State machine values returned by /ambient (ambient_ingest.snapshot()).
+   The badge text is the *freshness* label shown next to every reading. */
 const AMB_STATES = {
-  'live':         { cls: 'ok',  color: 'var(--green)', text: 'LIVE' },
-  'stale':        { cls: '',    color: 'var(--amber)', text: 'STALE — last SHT45 read is old' },
-  'sht-missing':  { cls: '',    color: 'var(--amber)', text: 'ESP32-S3 online — SHT45 not reporting' },
-  'esp-offline':  { cls: 'bad', color: 'var(--red)',  text: 'ESP32-S3 offline' },
-  'mqtt-offline': { cls: 'bad', color: 'var(--red)',  text: 'MQTT broker unreachable' },
-  'no-data':      { cls: '',    color: 'var(--amber)', text: 'Waiting for telemetry…' },
+  'live':         { pill: 'live',    dot: 'ok',  color: 'var(--green)', badge: 'LIVE',
+                    text: 'LIVE — reading within the freshness window' },
+  'stale':        { pill: 'stale',   dot: 'stale', color: 'var(--amber)', badge: 'STALE',
+                    text: 'STALE — last reading is older than the freshness window' },
+  'sht-missing':  { pill: 'nodata',  dot: '',    color: 'var(--amber)', badge: 'NO DATA',
+                    text: 'ESP32-S3 online — SHT45 not reporting' },
+  'esp-offline':  { pill: 'offline', dot: 'bad', color: 'var(--red)', badge: 'OFFLINE',
+                    text: 'ESP32-S3 offline' },
+  'mqtt-offline': { pill: 'offline', dot: 'bad', color: 'var(--red)', badge: 'OFFLINE',
+                    text: 'MQTT broker unreachable' },
+  'no-data':      { pill: 'nodata',  dot: '',    color: 'var(--amber)', badge: 'NO DATA',
+                    text: 'Waiting for telemetry…' },
 };
 function ambFmt(v, unit, digits) {
   return (v === null || v === undefined) ? '--' : Number(v).toFixed(digits) + ' ' + unit;
+}
+/* Read a labelled reading object; fall back to the legacy flat key. */
+function ambValue(a, infoKey, flatKey) {
+  const info = a[infoKey];
+  if (info && info.value !== null && info.value !== undefined) return info.value;
+  return a[flatKey];
+}
+function ambAgeText(ageS) {
+  if (ageS === null || ageS === undefined) return 'age unknown';
+  const s = Math.max(0, Math.round(ageS));
+  if (s < 60) return s + ' s ago';
+  if (s < 3600) return Math.round(s / 60) + ' min ago';
+  if (s < 86400) return (s / 3600).toFixed(1) + ' h ago';
+  return (s / 86400).toFixed(1) + ' d ago';
 }
 async function ambientRefresh() {
   const text = document.getElementById('ambText');
   const mode = document.getElementById('ambMode');
   const dot = document.getElementById('ambDot');
+  const freshPill = document.getElementById('ambFresh');
   if (!text) return;
+  const tempEl = document.getElementById('ambTemp');
+  const humEl = document.getElementById('ambHum');
+  const thiEl = document.getElementById('ambThi');
+  const thiClsEl = document.getElementById('ambThiClass');
   try {
     const res = await fetch('/ambient?ts=' + Date.now(), { cache: 'no-store' });
     const a = await res.json();
-    document.getElementById('ambTemp').textContent = ambFmt(a.temperature, 'C', 2);
-    document.getElementById('ambHum').textContent = ambFmt(a.humidity, '%', 1);
+
+    // --- Freshness state (authoritative: backend state + freshness block) ---
+    const state = a.state || 'no-data';
+    const meta = AMB_STATES[state] || AMB_STATES['no-data'];
+    const isLive = a.isLive === true || (a.freshness && a.freshness.live === true);
+    const source = (a.freshness && a.freshness.source) || 'none';
+    const ageS = (a.freshness && a.freshness.ageS !== undefined)
+      ? a.freshness.ageS : a.ambientAgeS;
+
+    // --- Values come from the labelled objects (they keep the last-known
+    //     reading so a stale value stays visible, just dimmed + labelled). ---
+    const tempVal = ambValue(a, 'temperatureInfo', 'temperature');
+    const humVal = ambValue(a, 'humidityInfo', 'humidity');
+    const thiVal = ambValue(a, 'thiInfo', 'thi');
+    // The legacy flat thiClass is nulled when not live, so derive the class
+    // from the THI value itself when it is missing (same thresholds as the
+    // backend: <74 ok, <78 mild, <82 moderate, else severe).
+    let thiClassVal = a.thiClass;
+    if (!thiClassVal && thiVal !== null && thiVal !== undefined) {
+      const t = Number(thiVal);
+      thiClassVal = t < 74 ? 'ok' : t < 78 ? 'mild' : t < 82 ? 'moderate' : 'severe';
+    }
+
+    tempEl.textContent = ambFmt(tempVal, 'C', 2);
+    humEl.textContent = ambFmt(humVal, '%', 1);
+
     // Heat stress — THI (server-computed from the SHT45 pair; null when absent)
     const THI_CLASSES = {
       'ok':       { color: 'var(--green)', text: '<74 — ok for swine' },
@@ -1007,11 +1075,9 @@ async function ambientRefresh() {
       'moderate': { color: 'var(--red)',  text: '78–82 — moderate stress' },
       'severe':   { color: 'var(--red)',  text: '>=82 — severe stress' },
     };
-    const thiEl = document.getElementById('ambThi');
-    const thiClsEl = document.getElementById('ambThiClass');
-    if (a.thi !== null && a.thi !== undefined) {
-      thiEl.textContent = Number(a.thi).toFixed(1);
-      const tc = THI_CLASSES[a.thiClass] || { color: 'inherit', text: a.thiClass || '' };
+    if (thiVal !== null && thiVal !== undefined) {
+      thiEl.textContent = Number(thiVal).toFixed(1);
+      const tc = THI_CLASSES[thiClassVal] || { color: 'inherit', text: thiClassVal || '' };
       thiEl.style.color = tc.color;
       thiClsEl.textContent = tc.text;
       thiClsEl.style.color = tc.color;
@@ -1021,20 +1087,46 @@ async function ambientRefresh() {
       thiClsEl.textContent = 'needs temp + humidity';
       thiClsEl.style.color = 'inherit';
     }
-    const meta = AMB_STATES[a.state] || AMB_STATES['no-data'];
+
+    // --- Dim stale / retained values (never present them as current) ---
+    const dim = !isLive;
+    [tempEl, humEl, thiEl].forEach(el => {
+      el.classList.toggle('staleValue', dim);
+    });
+
+    // --- Badge + state text ---
+    if (freshPill) {
+      freshPill.className = 'freshPill ' + (isLive ? 'live' : meta.pill);
+      freshPill.textContent = isLive ? 'LIVE' : meta.badge;
+      freshPill.title = (a.freshness && a.freshness.stateReason) || meta.text;
+    }
     text.textContent = meta.text;
     text.style.color = meta.color;
-    dot.className = 'dot' + (meta.cls ? ' ' + meta.cls : '');
+    dot.className = 'dot' + (meta.dot ? ' ' + meta.dot : '');
+
+    // --- Age + source + device ---
     const bits = [];
     if (a.device) bits.push('device ' + a.device);
-    if (a.ambientAgeS !== null && a.ambientAgeS !== undefined) bits.push('last ambient ' + a.ambientAgeS.toFixed(0) + 's ago');
-    if (a.mqttBroker) bits.push('broker ' + a.mqttBroker);
+    bits.push(ambAgeText(ageS));
+    if (source === 'retained') {
+      bits.push('source: retained (last known)');
+    } else if (source && source !== 'none') {
+      bits.push('source: ' + source);
+    } else {
+      bits.push('source: none');
+    }
+    if (!isLive) bits.push('NOT CURRENT');
     if (a.error) bits.push(a.error);
-    mode.textContent = bits.length ? bits.join(' • ') : '—';
+    mode.textContent = bits.join(' • ');
   } catch (err) {
     text.textContent = 'Ambient endpoint unreachable';
     text.style.color = 'var(--red)';
     dot.className = 'dot bad';
+    if (freshPill) {
+      freshPill.className = 'freshPill offline';
+      freshPill.textContent = 'OFFLINE';
+    }
+    [tempEl, humEl, thiEl].forEach(el => el.classList.add('staleValue'));
     mode.textContent = String(err);
   }
 }

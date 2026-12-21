@@ -334,7 +334,8 @@ async function tick(){
     html += row('I2S read fails / retries', `${e.irf ?? '—'} / ${e.irr ?? '—'}`);
     html += row('samples/s · batch', `${e.sps ?? '—'} · ${e.batch ?? '—'}`);
     html += row('bytes/s', e.bps ?? '—');
-    html += row('packets tx / rx', `${e.txp ?? '—'} / ${e.txr ?? '—'}`);
+    html += row('partial writes / reconnects', `${e.tpw ?? '—'} / ${e.txr ?? '—'}`);
+    html += row('WiFi TX power raw / dBm', e.txp === undefined ? '—' : `${e.txp} / ${(e.txp / 4).toFixed(2)}`);
     html += row('RSSI · heap', `${e.rssi ?? '—'} dBm · ${e.heap ?? '—'}`);
     html += row('boot count · clip', `${e.boots ?? '—'} · ${e.clip ?? '—'}`);
     html += row('telemetry age', d.esp.age_s === null || d.esp.age_s === undefined ? '—' : `${d.esp.age_s.toFixed ? d.esp.age_s.toFixed(0) : d.esp.age_s} s`);

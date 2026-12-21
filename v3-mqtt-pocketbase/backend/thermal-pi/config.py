@@ -173,12 +173,17 @@ ESP_AUDIO_CHANNELS = 1             # 2026-11-11: firmware sends MONO on the wire
 # Measured at the ingest before this stage existed: -46 dBFS RMS, -30 dBFS
 # peak. Far too quiet to listen to or to classify.
 #
-# ESP_AUDIO_TARGET_DBFS  the peak the AGC aims for. -1 dBFS is as loud as the
-#                        16-bit stream can go without hard-clipping on the
-#                        wire; the browser's own volume control then adds the
-#                        rest (with a limiter so it stays clean).
-# ESP_AUDIO_MAX_GAIN     the ceiling on the digital gain (64 = 36 dB). This
+# ESP_AUDIO_TARGET_DBFS  the peak the AGC aims for. -4 dBFS leaves real
+#                        headroom for pig vocalisations while keeping the browser
+#                        output below hard-clip territory.
+# ESP_AUDIO_MAX_GAIN     the ceiling on the digital gain (32 = 30 dB). This
 #                        stops a silent barn from turning the microphone's own
 #                        noise floor into full-scale hiss.
-ESP_AUDIO_TARGET_DBFS = -1.0
-ESP_AUDIO_MAX_GAIN = 64.0
+# ESP_AUDIO_HP_HZ        high-pass corner for fan/rumble energy below the pig
+#                        vocal range.
+# ESP_AUDIO_LP_HZ        2nd-order low-pass corner for hiss above the useful
+#                        barn/cough band. Applied before level detection.
+ESP_AUDIO_TARGET_DBFS = -4.0
+ESP_AUDIO_MAX_GAIN = 32.0
+ESP_AUDIO_HP_HZ = 180.0
+ESP_AUDIO_LP_HZ = 3500.0

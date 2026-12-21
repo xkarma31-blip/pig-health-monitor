@@ -10,11 +10,23 @@ blob inside the pen; their heat was on the excluded border (mean edge max
 exclude the border, isolate animal-sized warm components, then compute a
 screening verdict from the animal peak only.
 
-It is pure Python (no numpy dependency), never writes to disk, and accepts a
-frozen config so thresholds can be tuned without editing logic. Defaults
-reproduce the validated 11,902-frame reference exactly (0 mismatches).
+Solar / border-artifact rejection (measured 2026-12-18)
+-------------------------------------------------------
+The first occupancy stage still treated 6-7 px warm patches at the excluded
+border as animals: 179 THERMAL_EVIDENCE alerts fired on 2026-12-17 (138 blobs
+of 6 px, 39 of 7 px, one of 8 px, one 26 px strip fused to a 45 C border) and
+178 of the 179 sat within one cell of the excluded border. On the 11,902-frame
+reference the genuine alarm-grade blobs are 65-111 px (median animal blob
+61-63 px). A blob is therefore rejected as scene noise when it is smaller than
+``min_blob_area`` (10 px), or when it is smaller than ``border_min_area``
+(30 px) and lies within ``border_guard_px`` (2 cells) of the excluded border —
+the signature of sunlight or a hot border spilling into the pen interior.
+On the reference this leaves 9 alarm frames, all 65-111 px blobs, and removes
+all 179 Dec-17 border/sun alerts.
 
-Frame geometry: 24 rows x 32 columns, row-major list of 768 floats.
+It is pure Python (no numpy dependency), never writes to disk, and accepts a
+frozen config so thresholds can be tuned without editing logic. Frame
+geometry: 24 rows x 32 columns, row-major list of 768 floats.
 """
 from __future__ import annotations
 
@@ -28,7 +40,9 @@ NPIX = WIDTH * HEIGHT
 BORDER_ROWS = 3
 BORDER_COLS_LEFT = 3
 BORDER_COLS_RIGHT = 4
-MIN_BLOB_AREA = 6
+MIN_BLOB_AREA = 10
+BORDER_GUARD_PX = 2
+BORDER_MIN_AREA = 30
 AMBIENT_MARGIN_C = 2.0
 BACKGROUND_MARGIN_C = 2.0
 
@@ -43,6 +57,8 @@ class OccupancyConfig:
     border_cols_left: int = BORDER_COLS_LEFT
     border_cols_right: int = BORDER_COLS_RIGHT
     min_blob_area: int = MIN_BLOB_AREA
+    border_guard_px: int = BORDER_GUARD_PX
+    border_min_area: int = BORDER_MIN_AREA
     ambient_margin_c: float = AMBIENT_MARGIN_C
     background_margin_c: float = BACKGROUND_MARGIN_C
     suspect_c: float = SUSPECT_C
@@ -117,12 +133,28 @@ def _is_border(row: int, col: int, config: OccupancyConfig) -> bool:
             or col >= WIDTH - config.border_cols_right)
 
 
+def _inner_edge_distance(r0: int, r1: int, c0: int, c1: int,
+                         config: OccupancyConfig) -> int:
+    """Cells between a blob bbox and the excluded border (0 = adjacent)."""
+    top = config.border_rows
+    bottom = HEIGHT - config.border_rows - 1
+    left = config.border_cols_left
+    right = WIDTH - config.border_cols_right - 1
+    return min(r0 - top, bottom - r1, c0 - left, right - c1)
+
+
 def analyze_frame(
     pixels: Iterable[float],
-    ambient_c: float,
+    ambient_c: float | None,
     config: OccupancyConfig = DEFAULT_CONFIG,
 ) -> OccupancyResult:
-    """Return animal occupancy and evidence for one 32x24 thermal frame."""
+    """Return animal occupancy and evidence for one 32x24 thermal frame.
+
+    ``ambient_c=None`` means no trustworthy air thermometer is live (the
+    MLX90640 die temperature is self-heated and must not anchor a health
+    threshold); the threshold then falls back to the frame's robust interior
+    background plus ``background_margin_c``.
+    """
     flat = [float(x) for x in pixels]
     if len(flat) != NPIX:
         raise ValueError(f"expected {NPIX} pixels, got {len(flat)}")
@@ -132,8 +164,13 @@ def analyze_frame(
                 for r in range(HEIGHT) for c in range(WIDTH)
                 if not _is_border(r, c, config)]
     background = _median([v for _, _, v in interior])
-    threshold = max(float(ambient_c) + config.ambient_margin_c,
-                    background + config.background_margin_c)
+    if ambient_c is None:
+        effective_ambient = background
+        threshold = background + config.background_margin_c
+    else:
+        effective_ambient = float(ambient_c)
+        threshold = max(effective_ambient + config.ambient_margin_c,
+                        background + config.background_margin_c)
 
     mask = {(r, c) for r, c, v in interior if v >= threshold}
     seen: set[tuple[int, int]] = set()
@@ -151,8 +188,19 @@ def analyze_frame(
                 if (nr, nc) in mask and (nr, nc) not in seen:
                     seen.add((nr, nc))
                     stack.append((nr, nc))
-        if len(cells) >= config.min_blob_area:
-            blobs.append((len(cells), max(grid[r][c] for r, c in cells)))
+        area = len(cells)
+        if area < config.min_blob_area:
+            continue
+        rows = [r for r, _ in cells]
+        cols = [c for _, c in cells]
+        edge_distance = _inner_edge_distance(min(rows), max(rows),
+                                             min(cols), max(cols), config)
+        if (edge_distance <= config.border_guard_px
+                and area < config.border_min_area):
+            # Sunlit wall / border spill: small warm patch fused to the
+            # excluded ring. A real animal near the edge is much larger.
+            continue
+        blobs.append((area, max(grid[r][c] for r, c in cells)))
 
     edge_peak = max(flat[r * WIDTH + c]
                     for r in range(HEIGHT) for c in range(WIDTH)
@@ -163,7 +211,7 @@ def analyze_frame(
 
     if not blobs:
         return OccupancyResult(
-            ambient=float(ambient_c), background=background,
+            ambient=effective_ambient, background=background,
             threshold=threshold, interior_peak=interior_peak,
             edge_peak=edge_peak, animal_count=0, animal_peak=None,
             animal_area=0, hot_fraction=len(mask) / len(interior),
@@ -172,7 +220,7 @@ def analyze_frame(
 
     best = max(blobs, key=lambda b: b[1])
     return OccupancyResult(
-        ambient=float(ambient_c), background=background,
+        ambient=effective_ambient, background=background,
         threshold=threshold, interior_peak=interior_peak,
         edge_peak=edge_peak, animal_count=len(blobs),
         animal_peak=best[1], animal_area=best[0],

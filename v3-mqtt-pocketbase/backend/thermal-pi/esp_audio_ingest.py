@@ -82,9 +82,9 @@ class _LevelAGC:
     squeal can never clip) and a slow release (so the level does not pump).
     """
 
-    def __init__(self, target_dbfs: float = -3.0, max_gain: float = 64.0,
+    def __init__(self, target_dbfs: float = -4.0, max_gain: float = 32.0,
                  env_release: float = 0.85, gain_release: float = 0.05,
-                 floor_dbfs: float = -30.0, hp_hz: float = 140.0,
+                 floor_dbfs: float = -30.0, hp_hz: float = 180.0,
                  floor_release: float = 0.9995) -> None:
         self.target = 10.0 ** (target_dbfs / 20.0)
         # The level the NOISE FLOOR is normalised to. An event then lands
@@ -108,6 +108,18 @@ class _LevelAGC:
         self._hp_x1 = 0.0
         self._hp_y1 = 0.0
         self._hp_alpha = 0.0
+        # Second-order low-pass state (hiss/clock hash above the useful barn
+        # band). 0 means "configured but coefficients not computed yet".
+        self._lp_x1 = 0.0
+        self._lp_x2 = 0.0
+        self._lp_y1 = 0.0
+        self._lp_y2 = 0.0
+        self._lp_b0 = 0.0
+        self._lp_b1 = 0.0
+        self._lp_b2 = 0.0
+        self._lp_a1 = 0.0
+        self._lp_a2 = 0.0
+        self._lp_ready = False
 
     # Below this RMS the room is effectively silent and there is no noise
     # floor to normalise against (-70 dBFS in 16-bit units).
@@ -125,8 +137,9 @@ class _LevelAGC:
             a = np.frombuffer(samples, dtype=np.int16)
         if a.size == 0:
             return b""
-        # --- 1. high-pass: drop the fan's low-frequency rumble -------------
+        # --- 1. band-limit: drop fan rumble below the pig band, then hiss above it
         a = self._highpass(a)
+        a = self._lowpass(a)
 
         # --- 2. noise floor: a slow-decaying MINIMUM of the RMS envelope ---
         rms = float(np.sqrt(np.mean(np.square(a.astype(np.float64)))))
@@ -231,6 +244,54 @@ class _LevelAGC:
         self._hp_y1 = float(yp)
         return y
 
+    def _lowpass(self, a):
+        """Second-order Butterworth low-pass.
+
+        Pig cough and pig vocalisations live below a few kHz; the INMP441 +
+        ESP front end also carries broadband hiss and digital hash above that.
+        This RBJ biquad preserves the low end and bends the top down without
+        the ringing of a long FIR or the cost of a windowed-sinc filter.
+        """
+        if not self._lp_ready:
+            import math
+            import config as _cfg
+            rate = float(getattr(_cfg, "ESP_AUDIO_RATE", 48000) or 48000)
+            fc = float(getattr(_cfg, "ESP_AUDIO_LP_HZ", 3500.0) or 3500.0)
+            fc = min(max(fc, 200.0), rate * 0.45)
+            q = 0.7071067811865476
+            w0 = 2.0 * math.pi * fc / rate
+            cos_w0 = math.cos(w0)
+            sin_w0 = math.sin(w0)
+            alpha = sin_w0 / (2.0 * q)
+            b0 = (1.0 - cos_w0) / 2.0
+            b1 = 1.0 - cos_w0
+            b2 = (1.0 - cos_w0) / 2.0
+            a0 = 1.0 + alpha
+            self._lp_b0 = b0 / a0
+            self._lp_b1 = b1 / a0
+            self._lp_b2 = b2 / a0
+            self._lp_a1 = (-2.0 * cos_w0) / a0
+            self._lp_a2 = (1.0 - alpha) / a0
+            self._lp_ready = True
+        if a.size < 3:
+            return a
+        x = a.astype(np.float32)
+        y = np.empty_like(x)
+        x1, x2 = self._lp_x1, self._lp_x2
+        y1, y2 = self._lp_y1, self._lp_y2
+        b0, b1, b2, a1, a2 = self._lp_b0, self._lp_b1, self._lp_b2, self._lp_a1, self._lp_a2
+        for i in range(x.size):
+            xv = float(x[i])
+            yv = b0 * xv + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
+            x2 = x1
+            x1 = xv
+            y2 = y1
+            y1 = yv
+            y[i] = yv
+        self._lp_x1, self._lp_x2 = x1, x2
+        self._lp_y1, self._lp_y2 = y1, y2
+        return y
+
 
 _DEFAULT_AGC = None
 
@@ -240,8 +301,8 @@ def default_agc() -> "_LevelAGC":
     global _DEFAULT_AGC
     if _DEFAULT_AGC is None:
         _DEFAULT_AGC = _LevelAGC(
-            target_dbfs=float(getattr(config, "ESP_AUDIO_TARGET_DBFS", -3.0)),
-            max_gain=float(getattr(config, "ESP_AUDIO_MAX_GAIN", 64.0)),
+            target_dbfs=float(getattr(config, "ESP_AUDIO_TARGET_DBFS", -4.0)),
+            max_gain=float(getattr(config, "ESP_AUDIO_MAX_GAIN", 32.0)),
         )
     return _DEFAULT_AGC
 

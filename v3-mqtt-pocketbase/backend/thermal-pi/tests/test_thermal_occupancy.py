@@ -61,8 +61,8 @@ def test_fever_threshold_uses_animal_peak_not_frame_max() -> None:
 
 def test_two_pigs_are_counted_separately() -> None:
     pixels = blank(30.0)
-    set_rect(pixels, 5, 6, 8, 9, 39.0)
-    set_rect(pixels, 15, 20, 18, 23, 38.0)
+    set_rect(pixels, 6, 8, 9, 11, 39.0)    # 16 px, 3 cells inside the border
+    set_rect(pixels, 12, 18, 15, 21, 38.0)  # 16 px, well inside the pen
     result, verdict = frame_verdict(pixels, 30.0)
     assert result.animal_count == 2
     assert result.animal_peak == 39.0
@@ -116,8 +116,8 @@ def test_config_override_changes_threshold_and_verdict() -> None:
 
 def test_two_blobs_keep_separate_evidence() -> None:
     pixels = blank(30.0)
-    set_rect(pixels, 5, 6, 8, 9, 39.0)
-    set_rect(pixels, 15, 20, 18, 23, 38.0)
+    set_rect(pixels, 6, 10, 9, 13, 39.0)
+    set_rect(pixels, 13, 18, 16, 21, 38.0)
     result = analyze_frame(pixels, 30.0)
     assert result.animal_count == 2
     assert sorted(result.blob_peaks) == [38.0, 39.0]
@@ -128,4 +128,49 @@ def test_default_config_is_unchanged() -> None:
     assert DEFAULT_CONFIG.border_rows == 3
     assert DEFAULT_CONFIG.border_cols_left == 3
     assert DEFAULT_CONFIG.border_cols_right == 4
-    assert DEFAULT_CONFIG.min_blob_area == 6
+    assert DEFAULT_CONFIG.min_blob_area == 10
+    assert DEFAULT_CONFIG.border_guard_px == 2
+    assert DEFAULT_CONFIG.border_min_area == 30
+
+
+def test_tiny_border_adjacent_blob_is_rejected_as_solar_spill() -> None:
+    """The measured Dec 17 false-positive shape: 6-7 px patch touching the ring."""
+    pixels = blank(39.6)
+    # 7 px warm patch directly beside the excluded right border (cols 26-27).
+    set_rect(pixels, 17, 26, 20, 27, 46.0)
+    # Hot border itself is excluded from the interior mask.
+    set_rect(pixels, 0, 28, 23, 31, 50.6)
+    result = analyze_frame(pixels, None)
+    assert result.state == "EMPTY_PEN"
+    assert result.animal_count == 0
+    assert result.animal_peak is None
+    assert result.edge_peak == 50.6
+
+
+def test_small_blob_inside_the_pen_is_rejected_below_min_area() -> None:
+    pixels = blank(30.0)
+    set_rect(pixels, 10, 10, 12, 12, 42.0)  # 3x3 = 9 px, far from border
+    result = analyze_frame(pixels, 30.0)
+    assert result.state == "EMPTY_PEN"
+
+
+def test_large_blob_near_border_survives_the_guard() -> None:
+    """A real animal (>= border_min_area px) is kept even next to the wall."""
+    pixels = blank(30.0)
+    set_rect(pixels, 14, 24, 20, 27, 38.0)  # 7x4 = 28 px -> rejected
+    assert analyze_frame(pixels, 30.0).state == "EMPTY_PEN"
+    set_rect(pixels, 13, 24, 20, 27, 38.0)  # 8x4 = 32 px -> kept
+    result = analyze_frame(pixels, 30.0)
+    assert result.state == "OCCUPIED"
+    assert result.animal_peak == 38.0
+
+
+def test_ambient_none_anchors_threshold_on_background() -> None:
+    """No live SHT45: threshold = background + 2 C, never MLX die temp."""
+    pixels = blank(33.0)
+    set_rect(pixels, 8, 12, 12, 16, 36.0)
+    result = analyze_frame(pixels, None)
+    assert result.ambient == 33.0
+    assert result.threshold == 35.0
+    assert result.state == "OCCUPIED"
+    assert result.animal_peak == 36.0

@@ -98,7 +98,19 @@ def apply_to_stats(st: dict) -> dict:
     ``alerts``             0, or 0x01 (alert) / 0x03 (emergency)
     ``animalPeakC``        measured animal peak, or None when the pen is empty
     ``pigCount``           number of animal-sized blobs found
+    ``thresholdC``         occupancy threshold actually applied
     ``sunLoad``            border much hotter than the pen interior
+
+    Ambient discipline
+    ------------------
+    The occupancy threshold is ``max(ambient + 2, background + 2)``. Only a
+    live SHT45 air reading may supply that ambient. The MLX90640's internal
+    die temperature (published with ``ambientSrc == "mlx-internal"``) tracks
+    self-heating, measured 44-52 C while the SHT45/barn read 36-43 C: feeding
+    it in raised the threshold to ~53 C and made the gate blind to every
+    animal. When the ambient source is not ``sht45`` the gate now passes
+    ``ambient=None`` and anchors the threshold on the frame's own robust
+    interior background instead.
 
     A frame without usable pixels is left exactly as it arrived: nothing was
     measured, so nothing is claimed. That matters on the bus-error path, where
@@ -113,11 +125,16 @@ def apply_to_stats(st: dict) -> dict:
     if not isinstance(pixels, (list, tuple)) or len(pixels) != NPIX:
         st["occupancyState"] = None
         return st
-    try:
-        ambient = float(st.get("ambient"))
-    except (TypeError, ValueError):
-        st["occupancyState"] = None
-        return st
+    ambient_src = st.get("ambientSrc")
+    if ambient_src in (None, "", "sht45"):
+        try:
+            ambient: float | None = float(st.get("ambient"))
+        except (TypeError, ValueError):
+            st["occupancyState"] = None
+            return st
+    else:
+        # "mlx-internal" is the sensor die, not the air; never threshold on it.
+        ambient = None
 
     try:
         result = analyze_frame(pixels, ambient)
@@ -136,6 +153,7 @@ def apply_to_stats(st: dict) -> dict:
                          if result.animal_peak is not None else None)
     st["edgePeakC"] = round(float(result.edge_peak), 2)
     st["backgroundC"] = round(float(result.background), 2)
+    st["thresholdC"] = round(float(result.threshold), 2)
     st["sunLoad"] = sun_load(result)
     return st
 

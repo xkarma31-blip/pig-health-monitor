@@ -144,6 +144,28 @@ def test_apply_to_stats_overrides_the_radiometry_verdict():
     assert st["pigCount"] == 1
 
 
+def test_apply_to_stats_uses_sht45_ambient_when_live():
+    """A live SHT45 reading anchors the occupancy threshold at ambient + 2 C."""
+    st = {"pixels": frame(animal_c=37.0), "ambient": 30.0,
+          "ambientSrc": "sht45", "verdict": "NORMAL", "alerts": 0}
+    gate.apply_to_stats(st)
+    assert st["occupancyState"] == "OCCUPIED"
+    assert st["thresholdC"] == pytest.approx(32.0)  # max(30+2, 25.5+2)
+    assert st["animalPeakC"] == pytest.approx(37.0, abs=0.2)
+
+
+def test_apply_to_stats_ignores_mlx_internal_ambient_for_threshold():
+    """The MLX die temperature (44-52 C measured) must not blind the gate."""
+    st = {"pixels": frame(animal_c=41.2), "ambient": 52.0,
+          "ambientSrc": "mlx-internal", "verdict": "FEVER", "alerts": 1}
+    gate.apply_to_stats(st)
+    assert st["occupancyState"] == "OCCUPIED"
+    assert st["verdict"] == "HYPERTHERMIA"
+    assert st["alerts"] == gate.FLAG_ALERT | gate.FLAG_EMERGENCY
+    # Falls back to interior background + 2 C (25.5 + 2), not 52 + 2.
+    assert st["thresholdC"] == pytest.approx(27.5)
+
+
 def test_apply_to_stats_suppresses_a_sunlit_empty_pen():
     """The exact production shape: radiometry says HYPERTHERMIA, gate says no."""
     st = {"pixels": frame(border_c=55.0), "ambient": 43.0,
