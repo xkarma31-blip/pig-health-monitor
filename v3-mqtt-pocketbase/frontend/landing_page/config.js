@@ -8,7 +8,7 @@ window.PIGPULSE_CONFIG = {
   protocolName: 'Sovereign Aqua Protocol',
   researchTitle: 'Multimodal TinyML Acoustic Safeguard for Open-Air Swine Farming',
 
-  /** Canonical production app (Expo web, deployed 2026-12-17 from the app fixes) */
+  /** Canonical production app (Expo web; redeployed 2026-12-21 from the polished build) */
   appUrl: 'https://pigpulse.expo.app',
 
   /** Local preview dashboard; selected only on localhost by bootstrap.js. */

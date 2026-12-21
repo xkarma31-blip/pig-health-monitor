@@ -121,7 +121,21 @@ export function AlertDetail({ alert, visible, onClose }: AlertDetailProps) {
       // not trigger a cascading render.
       setContextState('loading');
       try {
-        const { items } = await pbList('telemetry', { sort: '-timestamp', perPage: 200 });
+        // Scope the read server-side: the old query took the newest 100 rows
+        // across ALL devices (the proxy caps a page at 100), so context for an
+        // older alert was usually empty. Alert timestamps are epoch seconds;
+        // telemetry rows from the Pi/mic are too (latency probes use ms and are
+        // not alert sources), so the window is expressed in seconds.
+        const parts: string[] = [];
+        if (deviceId) parts.push(`deviceId='${deviceId}'`);
+        let filter: string | undefined;
+        if (timestamp !== null) {
+          const from = Math.floor((timestamp - 30 * 60 * 1000) / 1000);
+          const to = Math.ceil((timestamp + 30 * 60 * 1000) / 1000);
+          parts.push(`timestamp>=${from}`, `timestamp<=${to}`);
+        }
+        if (parts.length > 0) filter = parts.join('&&');
+        const { items } = await pbList('telemetry', { sort: '-timestamp', perPage: 200, filter });
         if (cancelled) return;
         const rows = items.filter((r) => {
           if (deviceId && String(r.deviceId ?? '') !== deviceId) return false;

@@ -10,8 +10,9 @@ const ALLOWED_ENDPOINTS = new Set([
 ]);
 
 // Defense edition (EXPO_PUBLIC_ENABLE_CCTV=0): the CCTV endpoints stay out of
-// the allowlist so the proxy refuses them outright instead of leaking frames.
-const CCTV_ENABLED = process.env.EXPO_PUBLIC_ENABLE_CCTV !== '0';
+// reach so the proxy refuses them outright instead of leaking frames. Read per
+// request (like api/pi.js) so a runtime env change is honored.
+const cctvEnabled = () => process.env.EXPO_PUBLIC_ENABLE_CCTV !== '0';
 
 // A HEAD must never start a real capture (the Pi allows one at a time).
 const CAPTURE_ENDPOINTS = new Set(['esp/record', 'camera-audio', 'esp/stream']);
@@ -42,7 +43,7 @@ async function handle(request: Request): Promise<Response> {
     'data'
   ).toLowerCase();
   if (!ALLOWED_ENDPOINTS.has(endpoint)) return json({ error: 'unsupported pi endpoint' }, 400);
-  if (!CCTV_ENABLED && (endpoint === 'cctv' || endpoint === 'camera-audio')) {
+  if (!cctvEnabled() && (endpoint === 'cctv' || endpoint === 'camera-audio')) {
     return json({ error: 'unsupported pi endpoint' }, 400);
   }
 
@@ -72,7 +73,10 @@ async function handle(request: Request): Promise<Response> {
     }
     clearTimeout(timer);
     if (!r.ok) {
-      return new Response((await r.text()) || 'mic stream unavailable', { status: r.status });
+      return new Response((await r.text()) || 'mic stream unavailable', {
+        status: r.status,
+        headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+      });
     }
     const headers: Record<string, string> = {
       'Content-Type': r.headers.get('content-type') || 'application/octet-stream',
@@ -129,7 +133,10 @@ async function handle(request: Request): Promise<Response> {
       const buf = new Uint8Array(await r.arrayBuffer());
       const headers: Record<string, string> = {
         'Content-Type': isAudio ? 'audio/wav' : 'image/jpeg',
-        'Cache-Control': 'no-cache',
+        // Captures are live snapshots: never let a browser or intermediary
+        // replay an old frame (or keep a CCTV image on disk).
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
       };
       for (const h of CLOCK_HEADERS) {
         const v = r.headers.get(h);

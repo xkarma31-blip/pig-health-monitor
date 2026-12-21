@@ -177,6 +177,7 @@ function SettingsScreen() {
           : 'Not tested';
 
   const changeMode = async (mode: AccessMode) => {
+    const previous = accessMode;
     setAccessMode(mode);
     try {
       const setup = await loadFarmerSetup();
@@ -187,6 +188,8 @@ function SettingsScreen() {
       if (navTimer.current) clearTimeout(navTimer.current);
       navTimer.current = setTimeout(() => router.replace('/tabs'), 600);
     } catch {
+      // The mode was never persisted — do not keep showing it as selected.
+      setAccessMode(previous);
       showToast('Could not save the connection mode');
     }
   };
@@ -290,6 +293,7 @@ function SettingsScreen() {
                         : remoteTest.state === 'fail'
                           ? colors.alert
                           : colors.textMuted,
+                      fontSize: 16,
                     },
                   ]}
                 >

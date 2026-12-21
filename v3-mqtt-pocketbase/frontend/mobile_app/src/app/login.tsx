@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, Platform, StyleSheet, ActivityIndicator, ScrollView } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useTheme, elevation, readableSecondary, readableStatus } from '../theme';
 import { ActionButton, BrandWordmark, SegmentedControl, WarningIcon, CheckIcon } from '../components/primitives';
 import { haptic } from '../utils/haptics';
@@ -10,9 +10,11 @@ import { loginWithEmail, loginAdmin } from '../utils/pocketbase-auth';
 type Role = 'user' | 'admin';
 
 export default function LoginScreen() {
+  const params = useLocalSearchParams<{ role?: string }>();
+  const initialRole: Role = params.role === 'admin' ? 'admin' : 'user';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState<Role>('user');
+  const [role, setRole] = useState<Role>(initialRole);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
@@ -50,7 +52,10 @@ export default function LoginScreen() {
       haptic('success');
       setSuccess(true);
       setError(null);
-      navTimer.current = setTimeout(() => router.replace('/tabs'), 600);
+      // Admin accounts land on the technician dashboard (/web/*), which is
+      // admin-gated; end-user accounts land on the mobile tabs.
+      const destination = role === 'admin' ? '/web/dashboard' : '/tabs';
+      navTimer.current = setTimeout(() => router.replace(destination), 600);
     } catch (err: unknown) {
       haptic('error');
       const msg = err instanceof Error ? err.message : 'Invalid credentials.';
@@ -100,19 +105,23 @@ export default function LoginScreen() {
           Access your farm monitoring dashboard
         </Text>
 
-        {/* Role toggle — admin sees mock data & files (legacy demo), end-user sees live herd */}
+        {/* Role toggle — both roles read live data; admin opens the technician dashboard */}
         <SegmentedControl<Role>
           options={[
             { key: 'user', label: 'End-user' },
             { key: 'admin', label: 'Admin' },
           ]}
           value={role}
-          onChange={setRole}
+          onChange={(next) => {
+            setRole(next);
+            setError(null);
+            setConfirmGuest(false);
+          }}
         />
         <Text style={[typography.footnote, styles.centered, { color: readableSecondary(theme), marginTop: spacing.sm, marginBottom: spacing.xl }]}>
           {role === 'admin'
-            ? 'Admin — mock data & files, legacy-style demo review.'
-            : 'End-user — live herd data from the MQTT→PocketBase pipeline.'}
+            ? 'Admin — technician dashboard for devices, alerts and analytics.'
+            : 'End-user — live herd data and pig enrollment.'}
         </Text>
 
         {/* Grouped fields, like iOS Settings */}
@@ -180,7 +189,7 @@ export default function LoginScreen() {
           <View style={[styles.feedback, { backgroundColor: colors.healthySoft, borderRadius: radius.md }]} accessibilityLiveRegion="polite">
             <CheckIcon size={18} color={colors.healthy} />
             <Text style={[typography.bodySmall, styles.feedbackText, { color: readableStatus(theme, colors.healthy) }]}>
-              Authentication successful
+              {role === 'admin' ? 'Signed in — opening technician dashboard' : 'Signed in — opening PigPulse'}
             </Text>
           </View>
         )}

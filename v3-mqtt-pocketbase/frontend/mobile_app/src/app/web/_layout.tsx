@@ -32,7 +32,10 @@ function WebLayoutInner() {
     );
   }
 
-  const currentRoute = segments[segments.length - 1] || 'dashboard';
+  const lastSegment = segments[segments.length - 1];
+  const currentRoute = !lastSegment || lastSegment === 'web' || lastSegment === 'index'
+    ? 'dashboard'
+    : String(lastSegment);
 
   return (
     <AuthGuard requireAdmin>
@@ -43,7 +46,10 @@ function WebLayoutInner() {
         </View>
         <DesktopBottomNav
           active={currentRoute}
-          onChange={(next) => router.replace(`/web/${currentRoute === next ? '' : next}`)}
+          onChange={(next) => {
+            if (next === currentRoute) return;
+            router.replace(`/web/${next}`);
+          }}
           unreadEvents={unreadEvents}
         />
       </SafeAreaView>

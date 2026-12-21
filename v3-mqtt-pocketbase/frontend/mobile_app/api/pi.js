@@ -178,7 +178,10 @@ export default async function handler(req, res) {
       }
       const buf = Buffer.from(await r.arrayBuffer());
       res.setHeader('Content-Type', isAudio ? 'audio/wav' : 'image/jpeg');
-      res.setHeader('Cache-Control', 'no-cache');
+      // Captures are live snapshots: never let a browser or intermediary
+      // replay an old frame (or keep a CCTV image on disk).
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
       // CCTV snapshots carry `X-Frame-Ts`; the app aligns the picture to the
       // same clock as thermal and audio with it. Losing it here would make
       // the frame un-alignable, so it rides along with the bytes.

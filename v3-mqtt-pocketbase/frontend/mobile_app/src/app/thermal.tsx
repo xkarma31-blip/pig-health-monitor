@@ -40,7 +40,7 @@ export default function ThermalScreen() {
           </TouchableOpacity>
           <View style={styles.titleWrap}>
             <Text style={[typography.h2, { color: colors.textPrimary }]}>Thermal view</Text>
-            <Text style={[typography.bodySmall, { color: colors.textMuted, fontSize: 12.5 }]}>{piSubtitle(pi)}</Text>
+            <Text style={[typography.bodySmall, { color: colors.textMuted, fontSize: 16 }]}>{piSubtitle(pi)}</Text>
           </View>
         </View>
 

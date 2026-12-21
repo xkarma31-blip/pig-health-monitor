@@ -37,7 +37,7 @@ export function HistoryLiveView() {
       >
         <View style={{ paddingHorizontal: spacing.lg }}>
           <Text style={[typography.h1, { color: colors.textPrimary }]}>Live</Text>
-          <Text style={[typography.bodySmall, { color: colors.textSecondary, marginTop: 4 }]}>{piSubtitle(pi)}</Text>
+          <Text style={[typography.bodySmall, { color: colors.textSecondary, marginTop: 4, fontSize: 16 }]}>{piSubtitle(pi)}</Text>
         </View>
 
         <LiveThermalPanel pi={pi} />
@@ -54,7 +54,7 @@ export function HistoryLiveView() {
               { backgroundColor: colors.surface, borderColor: colors.divider, borderRadius: radius.md },
             ]}
           >
-            <Text style={[typography.body, { color: colors.textPrimary, fontWeight: '600' }]}>Roster →</Text>
+            <Text style={[typography.body, { color: colors.textPrimary, fontWeight: '600', fontSize: 16 }]}>Roster →</Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => open('/thermal')}
@@ -66,7 +66,7 @@ export function HistoryLiveView() {
               { backgroundColor: colors.surface, borderColor: colors.divider, borderRadius: radius.md },
             ]}
           >
-            <Text style={[typography.body, { color: colors.textPrimary, fontWeight: '600' }]}>Full screen →</Text>
+            <Text style={[typography.body, { color: colors.textPrimary, fontWeight: '600', fontSize: 16 }]}>Full screen →</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>

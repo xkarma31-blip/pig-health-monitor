@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
-import { useTheme } from '../../theme';
+import { useTheme, readableSecondary } from '../../theme';
 import { buildSegments, computeScale } from './chartMath';
 
 export type ChartSeries = {
@@ -44,10 +44,10 @@ type TimeSeriesChartProps = {
   yMax?: number;
 };
 
-const PAD_L = 44;
+const PAD_L = 52;
 const PAD_R = 10;
 const PAD_T = 8;
-const PAD_B = 22;
+const PAD_B = 24;
 
 /**
  * A line chart of readings over time, drawn with react-native-svg (already a
@@ -70,7 +70,8 @@ export function TimeSeriesChart({
   yMin,
   yMax,
 }: TimeSeriesChartProps) {
-  const { colors, typography } = useTheme();
+  const theme = useTheme();
+  const { colors, typography } = theme;
 
   const width = 320; // viewBox width; the Svg scales to the parent
   const plotW = width - PAD_L - PAD_R;
@@ -80,7 +81,7 @@ export function TimeSeriesChart({
   if (points.length === 0 || labels.length === 0) {
     return (
       <View style={styles.empty} accessibilityRole="text">
-        <Text style={[typography.bodySmall, { color: colors.textSecondary, fontSize: 15 }]}>
+        <Text style={[typography.bodySmall, { color: readableSecondary(theme), fontSize: 16, lineHeight: 22 }]}>
           {emptyMessage}
         </Text>
       </View>
@@ -101,8 +102,8 @@ export function TimeSeriesChart({
         <SvgText
           x={PAD_L - 6}
           y={y + 4}
-          fill={colors.textSecondary}
-          fontSize={11}
+          fill={readableSecondary(theme)}
+          fontSize={13}
           textAnchor="end"
         >
           {value.toFixed(1)}
@@ -193,8 +194,8 @@ export function TimeSeriesChart({
             key={`x${i}`}
             x={X(i)}
             y={height - 6}
-            fill={colors.textSecondary}
-            fontSize={11}
+            fill={readableSecondary(theme)}
+            fontSize={13}
             textAnchor={n === 0 ? 'start' : n === labelIndexes.length - 1 ? 'end' : 'middle'}
           >
             {labels[i] ?? ''}
@@ -205,13 +206,13 @@ export function TimeSeriesChart({
         {series.map((s) => (
           <View key={s.label} style={styles.legendItem}>
             <View style={[styles.swatch, { backgroundColor: s.color }]} />
-            <Text style={[typography.bodySmall, { color: colors.textSecondary, fontSize: 14 }]}>{s.label}</Text>
+            <Text style={[typography.bodySmall, { color: readableSecondary(theme), fontSize: 16 }]}>{s.label}</Text>
           </View>
         ))}
         {markers.map((m, i) => (
           <View key={`ml${i}`} style={styles.legendItem}>
             <View style={[styles.markerSwatch, { backgroundColor: m.color }]} />
-            <Text style={[typography.bodySmall, { color: colors.textSecondary, fontSize: 14 }]}>
+            <Text style={[typography.bodySmall, { color: readableSecondary(theme), fontSize: 16 }]}>
               {m.label}
             </Text>
           </View>

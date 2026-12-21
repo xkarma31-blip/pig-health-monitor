@@ -12,7 +12,7 @@
  * of the readings it actually contains.
  */
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -299,40 +299,49 @@ export default function AnalyticsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<Loaded | null>(null);
+  // Monotonic request id: a slow refresh must never overwrite a newer range's
+  // result (or clear its spinner / error).
+  const requestGen = useRef(0);
 
   const run = useCallback(async (range: TimeRange, isRefresh: boolean) => {
+    const gen = ++requestGen.current;
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
     setError(null);
     try {
       const loaded = await loadWindow(range);
-      setData(loaded);
-    } catch (e: any) {
-      setError(String(e?.message || e || 'read failed'));
+      if (gen === requestGen.current) setData(loaded);
+    } catch (e: unknown) {
+      if (gen === requestGen.current) setError(String((e as Error)?.message || e || 'read failed'));
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (gen === requestGen.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, []);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      // Inline the load so setState is not called synchronously inside the
-      // effect body (react-hooks/set-state-in-effect).
+      const gen = ++requestGen.current;
       setLoading(true);
       setError(null);
       try {
         const loaded = await loadWindow(timeRange);
-        if (!cancelled) setData(loaded);
+        if (!cancelled && gen === requestGen.current) setData(loaded);
       } catch (e: unknown) {
-        if (!cancelled) setError(String((e as Error)?.message || e || 'read failed'));
+        if (!cancelled && gen === requestGen.current) {
+          setError(String((e as Error)?.message || e || 'read failed'));
+        }
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled && gen === requestGen.current) setLoading(false);
       }
     })();
     return () => {
+      // Unmount / range change supersedes any in-flight read.
       cancelled = true;
+      requestGen.current += 1;
     };
   }, [timeRange]);
 
@@ -368,7 +377,7 @@ export default function AnalyticsScreen() {
   const thermalPeak = useMemo(() => (data ? peakOf(data.thermal) : null), [data]);
   const soundPeak = useMemo(() => (data ? peakOf(data.sound) : null), [data]);
 
-  const openLogin = () => router.push('/login');
+  const openLogin = () => router.push('/login?role=admin');
 
   const tempFormat = (v: number) => `${v.toFixed(1)}°C`;
   const soundFormat = (v: number) => Math.round(v).toLocaleString();
@@ -439,6 +448,16 @@ export default function AnalyticsScreen() {
               Could not read telemetry
             </Text>
             <Text style={[typography.bodySmall, styles.errorText]}>{error}</Text>
+            <TouchableOpacity
+              onPress={() => run(timeRange, false)}
+              accessibilityRole="button"
+              accessibilityLabel="Retry reading telemetry"
+              style={styles.retryButton}
+            >
+              <Text style={[typography.body, { color: colors.accent, fontWeight: '700', fontSize: 16 }]}>
+                RETRY
+              </Text>
+            </TouchableOpacity>
           </View>
         )}
 
@@ -635,15 +654,21 @@ export default function AnalyticsScreen() {
                 <>
                   <View style={styles.alertSummaryGrid}>
                     <View style={[styles.metricCard, { borderLeftColor: colors.error }]}>
-                      <Text style={[typography.caption, { color: colors.textSecondary, fontSize: 16, letterSpacing: 0.6 }]}>Critical</Text>
+                      <Text style={[typography.caption, { color: colors.textSecondary, fontSize: 16, letterSpacing: 0.6 }]}>
+                        {data.alerts.rows < data.alerts.total ? 'Critical · sampled' : 'Critical'}
+                      </Text>
                       <Text style={[typography.stat, { color: colors.error }]}>{data.alerts.critical}</Text>
                     </View>
                     <View style={[styles.metricCard, { borderLeftColor: colors.warning }]}>
-                      <Text style={[typography.caption, { color: colors.textSecondary, fontSize: 16, letterSpacing: 0.6 }]}>Warning</Text>
+                      <Text style={[typography.caption, { color: colors.textSecondary, fontSize: 16, letterSpacing: 0.6 }]}>
+                        {data.alerts.rows < data.alerts.total ? 'Warning · sampled' : 'Warning'}
+                      </Text>
                       <Text style={[typography.stat, { color: colors.warning }]}>{data.alerts.warning}</Text>
                     </View>
                     <View style={[styles.metricCard, { borderLeftColor: colors.info }]}>
-                      <Text style={[typography.caption, { color: colors.textSecondary, fontSize: 16, letterSpacing: 0.6 }]}>Other</Text>
+                      <Text style={[typography.caption, { color: colors.textSecondary, fontSize: 16, letterSpacing: 0.6 }]}>
+                        {data.alerts.rows < data.alerts.total ? 'Other · sampled' : 'Other'}
+                      </Text>
                       <Text style={[typography.stat, { color: colors.info }]}>{data.alerts.other}</Text>
                     </View>
                   </View>
@@ -845,8 +870,7 @@ function CoverageNote({
   return (
     <Text style={[typography.bodySmall, styles.coverageNote]}>
       {stats.rows.toLocaleString()} {label} in the window · {covered} of {BUCKETS} buckets carry
-      readings · each mean uses that bucket&apos;s most recent readings (max {perBucket} of its own
-      rows)
+      readings · each bucket mean uses its most recent readings (up to {perBucket})
       {failed > 0 ? ` · ${failed} of ${BUCKETS} reads failed, so this window is incomplete` : ''}.
     </Text>
   );
@@ -924,6 +948,7 @@ const useAnalyticsStyles = (colors: ThemeColors) => {
     coverageNote: { color: colors.textSecondary, marginTop: 10, fontSize: 16, lineHeight: 23 },
     errorCard: { backgroundColor: colors.surface, borderRadius: 12, padding: 16, borderLeftWidth: 4, marginBottom: 20 },
     errorText: { color: colors.textSecondary, marginTop: 6, fontSize: 16, lineHeight: 22 },
+    retryButton: { alignSelf: 'flex-start', minHeight: 44, minWidth: 44, justifyContent: 'center', marginTop: 6 },
     emptyCard: { backgroundColor: colors.surface, borderRadius: 12, padding: 16, borderLeftWidth: 4, borderLeftColor: colors.border },
     emptyChart: { height: 140, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderRadius: 12, paddingHorizontal: 16 },
     alertSummaryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 12 },

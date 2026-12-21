@@ -10,6 +10,7 @@ import {
   getAuthUser as pbGetAuthUser,
   initPBAuth,
   logout as pbLogout,
+  subscribeAuth,
   type PBAuthUser,
 } from './pocketbase-auth';
 
@@ -18,7 +19,9 @@ const listeners: Set<() => void> = new Set();
 
 initPBAuth();
 
-// Keep this module's mirror in sync with the canonical store.
+// Keep this module's mirror in sync with the canonical store. pocketbase-auth
+// already handles cross-tab `storage` events and notifies subscribers, so no
+// polling interval or direct window listener is needed here.
 const sync = () => {
   const u = pbGetAuthUser();
   if (u !== currentUser) {
@@ -26,14 +29,7 @@ const sync = () => {
     listeners.forEach((l) => l());
   }
 };
-setInterval(sync, 700);
-// React Native polyfills `window` (so `typeof window !== 'undefined'` is true)
-// but does NOT implement the web `addEventListener` API — calling it throws
-// "undefined is not a function" at module load, which crashed the whole app on
-// native. Check the method, not just the object.
-if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-  window.addEventListener('storage', sync);
-}
+subscribeAuth(sync);
 
 export const setAuthUser = async (user: PBAuthUser) => {
   const { setAuthUser: pbSet } = await import('./pocketbase-auth');

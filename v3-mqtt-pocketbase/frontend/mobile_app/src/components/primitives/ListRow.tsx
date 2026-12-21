@@ -67,7 +67,7 @@ function ListRowImpl({
         </Text>
         {subtitle ? (
           <Text
-            style={[typography.bodySmall, { color: readableSecondary(theme), marginTop: 2 }]}
+            style={[typography.bodySmall, { color: readableSecondary(theme), marginTop: 2, fontSize: 16, lineHeight: 22 }]}
             numberOfLines={2}
           >
             {subtitle}
@@ -102,7 +102,7 @@ function ListRowImpl({
                   marginRight: spacing.xs + 1,
                 }}
               />
-              <Text style={[typography.label, { color: readableSecondary(theme) }]}>{statusLabel}</Text>
+              <Text style={[typography.label, { color: readableSecondary(theme), fontSize: 14 }]}>{statusLabel}</Text>
             </View>
           ) : null}
         </View>

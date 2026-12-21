@@ -228,7 +228,6 @@ function HomeScreen() {
     now,
   } = usePocketbaseRealtime();
 
-  const [loading, setLoading] = useState(true);
   const [minShown, setMinShown] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [farmName, setFarmName] = useState('');
@@ -240,17 +239,14 @@ function HomeScreen() {
     if (refreshTimer.current) clearTimeout(refreshTimer.current);
   }, []);
 
-  // Skeleton: shown for at least 300 ms (no flash), and until the first data
-  // arrives — but never longer than 850 ms.
+  // Skeleton: at least 300 ms so it never flashes, then for as long as the
+  // connection is genuinely still being established and no device has
+  // reported yet. No artificial maximum hides an unfinished load.
   useEffect(() => {
     const min = setTimeout(() => setMinShown(true), 300);
-    const max = setTimeout(() => setLoading(false), 850);
-    return () => {
-      clearTimeout(min);
-      clearTimeout(max);
-    };
+    return () => clearTimeout(min);
   }, []);
-  const showSkeleton = loading && !(minShown && connectionStatus !== 'connecting');
+  const showSkeleton = !minShown || (connectionStatus === 'connecting' && deviceIds.length === 0);
 
   // Saved farm / pen names from setup — re-read on focus so a rename shows here.
   useFocusEffect(
@@ -605,19 +601,19 @@ function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  topRow: { flexDirection: 'row' as any, justifyContent: 'space-between', alignItems: 'center' },
-  pill: { flexDirection: 'row' as any, alignItems: 'center', paddingVertical: 6, paddingHorizontal: 12 },
+  topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  pill: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6, paddingHorizontal: 12 },
   dot: { width: 7, height: 7, borderRadius: 4, marginRight: 6 },
   errorBar: {
-    flexDirection: 'row' as any,
+    flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 12,
     paddingHorizontal: 14,
     minHeight: 44,
   },
-  waitBar: { minHeight: 44, justifyContent: 'center' as any },
-  summaryRow: { flexDirection: 'row' as any, marginTop: 14, marginBottom: 18 },
-  gridRow: { flexDirection: 'row' as any, marginHorizontal: -6, marginBottom: 12 },
+  waitBar: { minHeight: 44, justifyContent: 'center' },
+  summaryRow: { flexDirection: 'row', marginTop: 14, marginBottom: 18 },
+  gridRow: { flexDirection: 'row', marginHorizontal: -6, marginBottom: 12 },
 });
 
 // Memoized: switching tabs rebuilds the navigator's screen elements, which would

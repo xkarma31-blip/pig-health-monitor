@@ -9,7 +9,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { FlatList, Pressable, Text, View, StyleSheet } from 'react-native';
-import { useTheme, statusColor, type Status } from '../theme';
+import { useTheme, readableSecondary, statusColor, type Status } from '../theme';
 import { subscribeAlerts } from '../utils/pocketbase-data';
 import { telemetryTime } from '../utils/telemetry-time';
 import { mapAlert, typeDisplay, type AlertItem, type AlertKind } from '../utils/alert-record';
@@ -59,16 +59,20 @@ function kindGlyph(kind: AlertKind, color: string) {
 const FEED_LIMIT = 20;
 
 export function AlertFeedPanel() {
-  const { colors, spacing, radius, typography } = useTheme();
+  const theme = useTheme();
+  const { colors, spacing, radius, typography } = theme;
   const [state, setState] = useState<LoadState>('loading');
   const [items, setItems] = useState<FeedItem[]>([]);
   const [detail, setDetail] = useState<Record<string, unknown> | null>(null);
+  const [liveError, setLiveError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let mounted = true;
     const unsub = subscribeAlerts(
       (records) => {
         if (!mounted) return;
+        setLiveError(false);
         setItems(
           records.slice(0, FEED_LIMIT).map((r, i) => ({
             ...mapAlert(String(r.id ?? i), r),
@@ -80,6 +84,7 @@ export function AlertFeedPanel() {
       },
       () => {
         if (!mounted) return;
+        setLiveError(true);
         setState((s) => (s === 'ready' ? s : 'error'));
       },
     );
@@ -87,7 +92,7 @@ export function AlertFeedPanel() {
       mounted = false;
       unsub();
     };
-  }, []);
+  }, [reloadKey]);
 
   if (state === 'loading') {
     return <Skeleton rows={4} />;
@@ -104,8 +109,21 @@ export function AlertFeedPanel() {
         <EmptyState
           icon={<AlertIcon size={18} color={colors.alert} />}
           title="Couldn't load alerts"
-          message="Check the connection — the Events tab has a retry button."
+          message="Check the connection and try again."
         />
+        <Pressable
+          onPress={() => {
+            setState('loading');
+            setReloadKey((k) => k + 1);
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Retry loading alerts"
+          style={{ minHeight: 44, justifyContent: 'center', alignItems: 'center' }}
+        >
+          <Text style={[typography.body, { color: colors.accent, fontSize: 16, fontWeight: '700' }]}>
+            Retry
+          </Text>
+        </Pressable>
       </View>
     );
   }
@@ -131,6 +149,29 @@ export function AlertFeedPanel() {
 
   return (
     <View style={{ flex: 1 }}>
+      {liveError ? (
+        <View
+          accessibilityRole="alert"
+          style={[
+            styles.liveError,
+            { backgroundColor: colors.watchSoft, borderRadius: radius.md, marginBottom: spacing.sm },
+          ]}
+        >
+          <Text style={[typography.bodySmall, { color: colors.textPrimary, flex: 1, fontSize: 16 }]}>
+            Live alerts unavailable — showing the last loaded list.
+          </Text>
+          <Pressable
+            onPress={() => setReloadKey((k) => k + 1)}
+            accessibilityRole="button"
+            accessibilityLabel="Retry loading live alerts"
+            style={styles.liveErrorBtn}
+          >
+            <Text style={[typography.body, { color: colors.textPrimary, fontSize: 16, fontWeight: '700' }]}>
+              Retry
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
       <FlatList
         data={items}
         keyExtractor={(item) => item.id}
@@ -164,7 +205,7 @@ export function AlertFeedPanel() {
                   <Text
                     style={[
                       typography.bodySmall,
-                      { color: colors.textMuted, fontSize: 16, marginLeft: spacing.xs },
+                      { color: readableSecondary(theme), fontSize: 16, marginLeft: spacing.xs },
                     ]}
                   >
                     {item.timestamp}
@@ -205,4 +246,12 @@ const styles = StyleSheet.create({
   panel: {},
   card: {},
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  liveError: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6, paddingLeft: 12 },
+  liveErrorBtn: {
+    minHeight: 44,
+    minWidth: 44,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

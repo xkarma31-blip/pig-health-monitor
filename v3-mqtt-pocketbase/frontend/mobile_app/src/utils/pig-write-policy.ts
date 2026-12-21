@@ -22,7 +22,8 @@ export type PigWritePayload = Record<string, unknown> & {
   pigId: string;
   name: string;
   healthStatus: string;
-  tags: string[];
+  /** Live `pigs.tags` is a JSON object (e.g. { breed, age }), not an array. */
+  tags: Record<string, unknown>;
   ownerId: string;
 };
 
@@ -32,7 +33,7 @@ export function pigWritePayload(name: string, user: WriteIdentity): PigWritePayl
     pigId: `pig-${Date.now().toString(36)}`,
     name: name.trim(),
     healthStatus: 'NORMAL',
-    tags: [],
+    tags: {},
     ownerId: user.id,
   };
 }

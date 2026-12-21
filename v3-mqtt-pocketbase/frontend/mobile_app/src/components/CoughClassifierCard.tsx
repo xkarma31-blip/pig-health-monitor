@@ -7,9 +7,10 @@
  * as STANDBY — never as a cough rate of zero. Every number shown here comes
  * from the classifier's own /api/status; a failed read says "unreachable".
  */
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { useTheme } from '../theme';
+import { useTheme, readableSecondary } from '../theme';
+import { useIsFocused } from 'expo-router';
 import { fetchPiJson, resolvePiBase } from '../utils/pi-thermal';
 
 interface CoughAggregate {
@@ -82,31 +83,40 @@ function readState(s: CoughStatus | null): ViewState {
 }
 
 export default function CoughClassifierCard() {
-  const { colors, typography, spacing, radius } = useTheme();
+  const theme = useTheme();
+  const { colors, typography, spacing, radius } = theme;
   const [state, setState] = useState<ViewState>({ kind: 'loading' });
+  const isFocused = useIsFocused();
+  // Monotonic request id: a slow poll must not overwrite a newer manual refresh.
+  const requestGen = useRef(0);
 
-  const refresh = useCallback(async () => {
-    setState({ kind: 'loading' });
+  const refresh = useCallback(async (silent = false) => {
+    const gen = ++requestGen.current;
+    if (!silent) setState({ kind: 'loading' });
     const base = await resolvePiBase();
+    if (gen !== requestGen.current) return;
     if (!base) {
       setState({ kind: 'unreachable' });
       return;
     }
-    setState(readState(await fetchPiJson<CoughStatus>(base, '/cough/api/status', 6000)));
+    const status = await fetchPiJson<CoughStatus>(base, '/cough/api/status', 6000);
+    if (gen !== requestGen.current) return;
+    setState(readState(status));
   }, []);
 
   useEffect(() => {
+    if (!isFocused) return;
     let alive = true;
-    const first = setTimeout(() => { if (alive) void refresh(); }, 0);
+    const first = setTimeout(() => { if (alive) void refresh(true); }, 0);
     const timer = setInterval(() => {
-      if (alive) void refresh();
+      if (alive) void refresh(true);
     }, 30_000);
     return () => {
       alive = false;
       clearTimeout(first);
       clearInterval(timer);
     };
-  }, [refresh]);
+  }, [refresh, isFocused]);
 
   const headline =
     state.kind === 'loading'
@@ -135,13 +145,15 @@ export default function CoughClassifierCard() {
               }`;
 
   const color =
-    state.kind === 'live' && !state.stale && state.verdict === 'HIGH'
-      ? colors.error
-      : state.kind === 'live' && !state.stale
-        ? colors.info
-        : state.kind === 'unreachable' || state.kind === 'off'
-          ? colors.error
-          : colors.textMuted;
+    state.kind === 'live' && state.stale
+      ? colors.watch
+      : state.kind === 'live' && state.verdict === 'HIGH'
+        ? colors.error
+        : state.kind === 'live'
+          ? colors.info
+          : state.kind === 'unreachable' || state.kind === 'off'
+            ? colors.error
+            : readableSecondary(theme);
 
   return (
     <View
@@ -151,21 +163,21 @@ export default function CoughClassifierCard() {
       ]}
       accessibilityLabel="Acoustic cough classifier status"
     >
-      <Text style={[typography.caption, { color: colors.textMuted, marginBottom: spacing.sm }]}>
+      <Text style={[typography.caption, { color: readableSecondary(theme), marginBottom: spacing.sm, fontSize: 14 }]}>
         AI CLASSIFIER — COUGH (PANNs CNN14)
       </Text>
       <Text style={[typography.h2, { color, fontSize: 17 }]}>{headline}</Text>
-      <Text style={[typography.bodySmall, { color: colors.textMuted, marginTop: spacing.sm, fontSize: 13 }]}>
+      <Text style={[typography.bodySmall, { color: readableSecondary(theme), marginTop: spacing.sm, fontSize: 16, lineHeight: 22 }]}>
         {detail}
       </Text>
       <TouchableOpacity
-        onPress={refresh}
+        onPress={() => refresh()}
         accessibilityRole="button"
         accessibilityLabel="Refresh classifier status"
         accessibilityHint="Reads the on-device classifier status from the Pi again"
         style={[styles.refresh, { minHeight: 44, justifyContent: 'center' }]}
       >
-        <Text style={[typography.bodySmall, { color: colors.info, fontWeight: '700', fontSize: 14 }]}>
+        <Text style={[typography.bodySmall, { color: colors.info, fontWeight: '700', fontSize: 16 }]}>
           REFRESH
         </Text>
       </TouchableOpacity>

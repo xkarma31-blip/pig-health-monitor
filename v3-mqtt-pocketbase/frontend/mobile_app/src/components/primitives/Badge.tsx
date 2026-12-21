@@ -40,7 +40,7 @@ export function Badge({ label, status = 'neutral', icon, dot = false }: BadgePro
         />
       ) : null}
       {icon}
-      <Text style={[typography.label, { color: textColor, marginLeft: icon ? 5 : 0 }]}>{label}</Text>
+      <Text style={[typography.label, { color: textColor, marginLeft: icon ? 5 : 0, fontSize: 14 }]}>{label}</Text>
     </View>
   );
 }

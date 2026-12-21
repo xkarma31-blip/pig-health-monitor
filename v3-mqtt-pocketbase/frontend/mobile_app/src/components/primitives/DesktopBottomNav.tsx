@@ -106,7 +106,7 @@ const styles = StyleSheet.create({
   navIconActive: {
   },
   navLabel: {
-    fontSize: 12,
+    fontSize: 16,
     fontWeight: '500',
     textAlign: 'center',
   },
@@ -116,17 +116,17 @@ const styles = StyleSheet.create({
   badge: {
     position: 'absolute',
     top: 4,
-    right: '30%',
-    borderRadius: 8,
-    minWidth: 18,
-    height: 18,
+    right: '25%',
+    borderRadius: 10,
+    minWidth: 20,
+    height: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 4,
+    paddingHorizontal: 5,
     borderWidth: 1,
   },
   badgeText: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '700',
   },
 });

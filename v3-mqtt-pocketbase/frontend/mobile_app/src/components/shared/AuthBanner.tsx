@@ -40,7 +40,7 @@ export function AuthBanner({ title, message, buttonLabel, onPress }: AuthBannerP
       <LockIcon size={20} color={colors.alert} />
       <View style={{ flex: 1 }}>
         <Text style={[typography.body, { color: colors.alert, fontWeight: 'bold' }]}>{title}</Text>
-        <Text style={[typography.caption, { color: colors.textMuted, marginTop: 1 }]}>{message}</Text>
+        <Text style={[typography.caption, { color: colors.textMuted, marginTop: 1, fontSize: 16 }]}>{message}</Text>
       </View>
       <TouchableOpacity
         onPress={handlePress}

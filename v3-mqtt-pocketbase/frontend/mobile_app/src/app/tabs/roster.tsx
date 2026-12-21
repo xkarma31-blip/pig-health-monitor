@@ -9,11 +9,12 @@ import {
   View,
   StyleSheet,
 } from 'react-native';
-import { useTheme, type Status } from '../../theme';
+import { useTheme, readableSecondary, type Status } from '../../theme';
 import { useAuth } from '../../hooks/useAuth';
 import { enrollPig, subscribeRoster } from '../../utils/pocketbase-data';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
 import {
+  ActionButton,
   EmptyState,
   ListGroup,
   ListRow,
@@ -27,14 +28,17 @@ import { playSound } from '../../utils/sounds';
 import { haptic } from '../../utils/haptics';
 import { useRouter } from 'expo-router';
 
-type Pig = { id: string; name: string; enrolled: string; temp?: string; status: Status; trend?: number[] };
+type Pig = {
+  id: string;
+  name: string;
+  enrolled: string;
+  breed?: string;
+  temp?: string;
+  status: Status;
+  trend?: number[];
+};
 
-// Demo herd shown while signed out — replaced by the live /roster stream on sign-in.
-const DEMO_HERD: Pig[] = [
-  { id: 'wilbur', name: 'Wilbur', enrolled: 'Enrolled May 12', temp: '38.9°C', status: 'healthy', trend: [38.7, 38.8, 38.9, 38.8, 38.9, 38.9] },
-  { id: 'babe', name: 'Babe', enrolled: 'Enrolled May 15', temp: '39.1°C', status: 'healthy', trend: [39.0, 39.0, 39.1, 39.0, 39.1, 39.1] },
-  { id: 'porky', name: 'Porky', enrolled: 'Enrolled May 20', temp: '40.2°C', status: 'alert', trend: [38.9, 39.2, 39.6, 39.9, 40.0, 40.2] },
-];
+type LoadState = 'loading' | 'ready' | 'error';
 
 function formatEnrolled(value: unknown): string {
   const ts = typeof value === 'number' ? value : Date.parse(String(value ?? ''));
@@ -42,20 +46,51 @@ function formatEnrolled(value: unknown): string {
   return `Enrolled ${new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
 }
 
+/** Live `pigs.tags` is a JSON object ({ breed, age }); accept legacy arrays too. */
+function tagTokens(raw: unknown): string[] {
+  if (Array.isArray(raw)) return raw.map((t) => String(t).toUpperCase());
+  if (raw && typeof raw === 'object') {
+    const out: string[] = [];
+    for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+      if (value === true) out.push(key.toUpperCase());
+      if (typeof value === 'string' && /^(fever|cough|critical|watch|alert)$/i.test(value.trim())) {
+        out.push(value.trim().toUpperCase());
+      }
+    }
+    return out;
+  }
+  return [];
+}
+
 function pigStatus(record: Record<string, unknown>): Status {
   const hs = String(record.healthStatus || 'NORMAL').toUpperCase();
-  const tags = Array.isArray(record.tags) ? record.tags.map((t) => String(t).toUpperCase()) : [];
+  const tags = tagTokens(record.tags);
   if (hs === 'CRITICAL' || hs === 'FEVER' || hs === 'ALERT' || tags.some((t) => t === 'FEVER' || t === 'CRITICAL')) return 'alert';
   if (hs === 'ELEVATED' || hs === 'WATCH' || tags.some((t) => t === 'COUGH' || t === 'WATCH')) return 'watch';
   return 'healthy';
 }
 
+function statusWord(status: Status): string {
+  if (status === 'alert') return 'Alert';
+  if (status === 'watch') return 'Watch';
+  if (status === 'healthy') return 'Normal';
+  return 'Unknown';
+}
+
 function mapPig(id: string, record: Record<string, unknown>): Pig {
+  const tags =
+    record.tags && typeof record.tags === 'object' && !Array.isArray(record.tags)
+      ? (record.tags as Record<string, unknown>)
+      : {};
+  const breed = tags.breed != null && String(tags.breed).trim() ? String(tags.breed).trim() : undefined;
   return {
     id,
     name: String(record.name || `Pig ${id.slice(0, 4)}`),
     enrolled: formatEnrolled(record.created ?? record.enrolledAt),
-    temp: typeof record.temp === 'string' ? record.temp : undefined,
+    breed,
+    // Only show a temperature when the record actually carries one — the live
+    // pigs collection has no `temp` field, so absence stays blank.
+    temp: typeof record.temp === 'string' && record.temp.trim() ? record.temp : undefined,
     status: pigStatus(record),
   };
 }
@@ -65,17 +100,20 @@ function EnrollModal({
   onClose,
   onSubmit,
   saving,
+  error,
 }: {
   visible: boolean;
   onClose: () => void;
   onSubmit: (name: string) => void;
   saving: boolean;
+  error: string | null;
 }) {
-  const { colors, spacing, radius, typography } = useTheme();
+  const theme = useTheme();
+  const { colors, spacing, radius, typography } = theme;
   const [name, setName] = useState('');
 
-  // Fresh form every time the dialog opens.
   const close = () => {
+    if (saving) return;
     setName('');
     onClose();
   };
@@ -84,11 +122,10 @@ function EnrollModal({
     const trimmed = name.trim();
     if (!trimmed || saving) return;
     onSubmit(trimmed);
-    setName('');
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
       <View style={[styles.modalScrim, { backgroundColor: colors.overlay + '99' }]}>
         <View
           style={[
@@ -97,15 +134,16 @@ function EnrollModal({
           ]}
         >
           <Text style={[typography.title, { color: colors.textPrimary }]}>Enroll new pig</Text>
-          <Text style={[typography.bodySmall, { color: colors.textSecondary, marginTop: 6 }]}>
+          <Text style={[typography.bodySmall, { color: readableSecondary(theme), marginTop: 6 }]}>
             Adds this pig to the roster. The barn mic (s3-mic-01) monitors the whole pen — readings apply to the group.
           </Text>
           <TextInput
             value={name}
             onChangeText={setName}
             placeholder="Pig name, e.g. Wilbur"
-            placeholderTextColor={colors.textMuted}
+            placeholderTextColor={readableSecondary(theme)}
             autoFocus
+            editable={!saving}
             onSubmitEditing={submit}
             style={[
               typography.body,
@@ -120,17 +158,28 @@ function EnrollModal({
             ]}
             accessibilityLabel="Pig name"
           />
+          {error ? (
+            <View
+              accessibilityRole="alert"
+              style={[styles.modalError, { backgroundColor: colors.alertSoft, borderRadius: radius.md }]}
+            >
+              <Text style={[typography.bodySmall, { color: colors.alert, fontSize: 16, fontWeight: '600' }]}>
+                {error}
+              </Text>
+            </View>
+          ) : null}
           <View style={styles.modalActions}>
             <TouchableOpacity
               onPress={() => {
                 playSound('tap');
                 close();
               }}
-              style={[styles.modalBtn, { minHeight: 44, justifyContent: 'center' }]}
+              disabled={saving}
+              style={[styles.modalBtn, { minHeight: 44, justifyContent: 'center', opacity: saving ? 0.5 : 1 }]}
               accessibilityRole="button"
               accessibilityLabel="Cancel enrollment"
             >
-              <Text style={[typography.h2, { color: colors.textSecondary }]}>Cancel</Text>
+              <Text style={[typography.h2, { color: readableSecondary(theme) }]}>Cancel</Text>
             </TouchableOpacity>
             <TouchableOpacity
               onPress={submit}
@@ -161,34 +210,42 @@ function EnrollModal({
 }
 
 export default function RosterScreen() {
-  const { colors, spacing, radius, typography } = useTheme();
+  const theme = useTheme();
+  const { colors, spacing, radius, typography } = theme;
   const { showToast } = useToast();
   const { user } = useAuth();
   const tier = useBreakpoint();
-  const [loading, setLoading] = useState(true);
+  const [loadState, setLoadState] = useState<LoadState>('loading');
   const [saving, setSaving] = useState(false);
   const router = useRouter();
   const [enrollOpen, setEnrollOpen] = useState(false);
+  const [enrollError, setEnrollError] = useState<string | null>(null);
   const [liveHerd, setLiveHerd] = useState<Pig[] | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const [scale] = useState(() => new Animated.Value(1));
 
+  // Roster streams from PocketBase. Loading ends on the FIRST real response
+  // (success or failure) — no artificial delay.
   useEffect(() => {
-    const t = setTimeout(() => setLoading(false), 950);
-    return () => clearTimeout(t);
-  }, []);
+    let alive = true;
+    const unsub = subscribeRoster(
+      (records) => {
+        if (!alive) return;
+        setLiveHerd(records.map((r, i) => mapPig(String(r.id ?? i), r)));
+        setLoadState('ready');
+      },
+      () => {
+        if (!alive) return;
+        setLoadState('error');
+      },
+    );
+    return () => {
+      alive = false;
+      unsub();
+    };
+  }, [reloadKey]);
 
-  useEffect(() => {
-    // ACTUAL data first: the roster streams from PocketBase in every state
-    // (open reads). The demo herd below is only a fallback when PB has none.
-    const unsub = subscribeRoster((records) => {
-      setLiveHerd(records.length ? records.map((r, i) => mapPig(String(r.id ?? i), r)) : []);
-    });
-    return unsub;
-  }, []);
-
-  // Prefer the actual herd; fall back to the labeled demo only when empty.
-  const herd = liveHerd && liveHerd.length > 0 ? liveHerd : DEMO_HERD;
-  const demoHerd = !(liveHerd && liveHerd.length > 0);
+  const herd = useMemo(() => liveHerd ?? [], [liveHerd]);
 
   const sorted = useMemo(
     () =>
@@ -199,6 +256,8 @@ export default function RosterScreen() {
     [herd],
   );
 
+  const canEnroll = Boolean(user && !user.admin);
+
   const bounce = () => {
     scale.setValue(1);
     Animated.sequence([
@@ -208,19 +267,24 @@ export default function RosterScreen() {
   };
 
   const handleEnroll = async (name: string) => {
-    if (!user || user.admin) {
-      setEnrollOpen(false);
-      showToast('Sign in to enroll pigs');
+    if (!canEnroll || !user) {
+      setEnrollError(
+        user?.admin
+          ? 'Admin sessions are read-only on the roster. Sign in with an end-user account to enroll pigs.'
+          : 'Sign in with an end-user account to enroll pigs.',
+      );
       return;
     }
     setSaving(true);
+    setEnrollError(null);
     try {
       await enrollPig(name, user);
       playSound('success');
+      haptic('success');
       showToast(`${name} added to the roster`);
       setEnrollOpen(false);
     } catch {
-      showToast('Enrollment failed — check your connection');
+      setEnrollError('Enrollment failed — check your connection and try again.');
     } finally {
       setSaving(false);
     }
@@ -255,48 +319,123 @@ export default function RosterScreen() {
       </TouchableOpacity>
       <Text style={[typography.h1, { color: colors.textPrimary, marginTop: spacing.md }]}>Roster</Text>
       <View style={styles.subtitleRow}>
-        <Text style={[typography.bodySmall, { color: colors.textSecondary, marginTop: 4, flex: 1 }]}>
+        <Text style={[typography.bodySmall, { color: readableSecondary(theme), marginTop: 4, flex: 1 }]}>
           Manual enrollment and per-pig health
         </Text>
-        {demoHerd ? (
-          <View style={[styles.demoPill, { backgroundColor: colors.badgeBg }]}>
-            <Text style={[typography.label, { color: colors.badgeText, fontSize: 10 }]}>DEMO DATA</Text>
-          </View>
-        ) : null}
       </View>
 
-      <Animated.View style={{ transform: [{ scale }] }}>
-        <TouchableOpacity
-          activeOpacity={0.85}
-          onPress={() => {
-            bounce();
-            playSound('tap');
-            haptic('light');
-            setEnrollOpen(true);
-          }}
-          style={[styles.enrollButton, { backgroundColor: colors.accent, borderRadius: radius.md, paddingVertical: spacing.md + 3 }]}
-          accessibilityRole="button"
-          accessibilityLabel="Enroll new pig"
-          accessibilityHint="Adds a new pig to the roster"
+      {canEnroll ? (
+        <Animated.View style={{ transform: [{ scale }] }}>
+          <TouchableOpacity
+            activeOpacity={0.85}
+            onPress={() => {
+              bounce();
+              playSound('tap');
+              haptic('light');
+              setEnrollError(null);
+              setEnrollOpen(true);
+            }}
+            style={[styles.enrollButton, { backgroundColor: colors.accent, borderRadius: radius.md, paddingVertical: spacing.md + 3 }]}
+            accessibilityRole="button"
+            accessibilityLabel="Enroll new pig"
+            accessibilityHint="Adds a new pig to the roster"
+          >
+            <PlusIcon size={16} color={colors.onAccent} />
+            <Text style={[typography.h2, { color: colors.onAccent, marginLeft: 8, fontSize: 16 }]}>Enroll new pig</Text>
+          </TouchableOpacity>
+        </Animated.View>
+      ) : (
+        <View
+          style={[
+            styles.notice,
+            { backgroundColor: colors.surface, borderColor: colors.divider, borderRadius: radius.md },
+          ]}
         >
-          <PlusIcon size={16} color={colors.onAccent} />
-          <Text style={[typography.h2, { color: colors.onAccent, marginLeft: 8, fontSize: 15 }]}>Enroll new pig</Text>
-        </TouchableOpacity>
-      </Animated.View>
+          <Text style={[typography.bodySmall, { color: readableSecondary(theme), fontSize: 16, lineHeight: 22 }]}>
+            {user?.admin
+              ? 'Admin sessions are read-only on the roster. Sign in with an end-user account to enroll pigs.'
+              : 'Guest mode is read-only. Sign in with an end-user account to enroll pigs.'}
+          </Text>
+          <View style={{ marginTop: spacing.sm, alignSelf: 'flex-start' }}>
+            <ActionButton
+              variant="secondary"
+              onPress={() => {
+                playSound('tap');
+                router.push('/login?role=user');
+              }}
+              accessibilityLabel={user?.admin ? 'Sign in as end-user' : 'Sign in to enroll pigs'}
+            >
+              {user?.admin ? 'Sign in as end-user' : 'Sign in'}
+            </ActionButton>
+          </View>
+        </View>
+      )}
 
       <View style={{ marginTop: spacing.xl }}>
         <View style={styles.sectionHead}>
-          <Text style={[typography.caption, { color: colors.textMuted }]}>Active herd</Text>
-          <Text style={[typography.bodySmall, { color: colors.textMuted, fontSize: 12.5 }]}>{sorted.length} pigs</Text>
+          <Text style={[typography.caption, { color: readableSecondary(theme) }]}>Active herd</Text>
+          <Text style={[typography.bodySmall, { color: readableSecondary(theme), fontSize: 16 }]}>
+            {sorted.length} {sorted.length === 1 ? 'pig' : 'pigs'}
+          </Text>
         </View>
-        {loading ? (
+        {loadState === 'error' && liveHerd !== null ? (
+          <View
+            accessibilityRole="alert"
+            style={[
+              styles.inlineError,
+              { backgroundColor: colors.watchSoft, borderRadius: radius.md },
+            ]}
+          >
+            <Text style={[typography.bodySmall, { color: colors.textPrimary, flex: 1, fontSize: 16 }]}>
+              Live roster unavailable — showing the last loaded herd.
+            </Text>
+            <TouchableOpacity
+              onPress={() => {
+                setLoadState('loading');
+                setReloadKey((k) => k + 1);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Retry loading roster"
+              style={styles.retryBtn}
+            >
+              <Text style={[typography.body, { color: colors.textPrimary, fontSize: 16, fontWeight: '700' }]}>
+                Retry
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
+        {loadState === 'loading' && liveHerd === null ? (
           <Skeleton rows={3} />
+        ) : loadState === 'error' && liveHerd === null ? (
+          <ListGroup>
+            <EmptyState
+              icon={<PigPlusIcon size={18} color={colors.alert} />}
+              title="Couldn't load the roster"
+              message="Something went wrong reaching the data source. Check your connection and try again."
+            />
+            <View style={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.lg }}>
+              <ActionButton
+                variant="secondary"
+                onPress={() => {
+                  setLoadState('loading');
+                  setReloadKey((k) => k + 1);
+                }}
+                accessibilityLabel="Retry loading roster"
+              >
+                Retry
+              </ActionButton>
+            </View>
+          </ListGroup>
         ) : sorted.length === 0 ? (
           <ListGroup>
             <EmptyState
               icon={<PigPlusIcon size={18} color={colors.accent} />}
               title="No pigs enrolled yet"
-              message='Tap "Enroll new pig" above to add your first one to the roster.'
+              message={
+                canEnroll
+                  ? 'Tap "Enroll new pig" above to add your first one to the roster.'
+                  : 'Pigs enrolled from an end-user account will appear here.'
+              }
             />
           </ListGroup>
         ) : (
@@ -305,9 +444,10 @@ export default function RosterScreen() {
               <ListRow
                 key={pig.id}
                 title={pig.name}
-                subtitle={pig.enrolled}
+                subtitle={pig.breed ? `${pig.enrolled} · ${pig.breed}` : pig.enrolled}
                 value={pig.temp}
                 status={pig.status}
+                statusLabel={statusWord(pig.status)}
                 trend={pig.trend}
                 index={i}
               />
@@ -317,10 +457,17 @@ export default function RosterScreen() {
       </View>
 
       <EnrollModal
+        // Remount on open/close so each dialog starts with a fresh form while
+        // a failed submit keeps the typed name for retry.
+        key={enrollOpen ? 'enroll-open' : 'enroll-closed'}
         visible={enrollOpen}
-        onClose={() => setEnrollOpen(false)}
+        onClose={() => {
+          setEnrollOpen(false);
+          setEnrollError(null);
+        }}
         onSubmit={handleEnroll}
         saving={saving}
+        error={enrollError}
       />
     </ScrollView>
   );
@@ -337,15 +484,16 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     minHeight: 44,
   },
-  demoPill: {
-    alignSelf: 'flex-start',
-    marginLeft: 10,
-    marginTop: 4,
-    paddingVertical: 3,
-    paddingHorizontal: 8,
-    borderRadius: 999,
+  enrollButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: 44 },
+  notice: { borderWidth: StyleSheet.hairlineWidth, padding: 16 },
+  inlineError: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 6,
+    paddingLeft: 12,
+    marginBottom: 8,
   },
-  enrollButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  retryBtn: { minHeight: 44, minWidth: 44, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
   sectionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 8 },
   modalScrim: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   modalCard: { width: '100%', maxWidth: 420 },
@@ -355,6 +503,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     minHeight: 44,
   },
+  modalError: { marginTop: 12, padding: 12 },
   modalActions: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 20 },
   modalBtn: { paddingHorizontal: 16, paddingVertical: 10 },
   submitBtn: { marginLeft: 10, paddingHorizontal: 22 },

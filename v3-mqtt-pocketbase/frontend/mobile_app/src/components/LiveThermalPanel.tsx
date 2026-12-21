@@ -152,7 +152,7 @@ function StatCard({ label, value, sub, chip }: { label: string; value: string; s
       <Text style={[typography.caption, { color: colors.textMuted }]}>{label.toUpperCase()}</Text>
       <Text style={[typography.stat, { color: colors.textPrimary, fontSize: 22, marginTop: 2 }]}>{value}</Text>
       {sub ? (
-        <Text style={[typography.bodySmall, { color: colors.textMuted, marginTop: 2, fontSize: 12 }]}>{sub}</Text>
+        <Text style={[typography.bodySmall, { color: colors.textMuted, marginTop: 2, fontSize: 14 }]}>{sub}</Text>
       ) : null}
       {chip ? (
         <View
@@ -177,7 +177,7 @@ function LegendBar({ min, max }: { min: number; max: number }) {
   const SEGMENTS = 32;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: spacing.sm, width: '100%', maxWidth: 720 }}>
-      <Text style={[typography.bodySmall, { color: colors.textMuted, fontSize: 11, marginRight: 8 }]}>
+      <Text style={[typography.bodySmall, { color: colors.textMuted, fontSize: 13, marginRight: 8 }]}>
         {min.toFixed(1)}°C
       </Text>
       <View style={{ flex: 1, flexDirection: 'row', height: 10, borderRadius: radius.pill, overflow: 'hidden' }}>
@@ -186,7 +186,7 @@ function LegendBar({ min, max }: { min: number; max: number }) {
           return <View key={i} style={{ flex: 1, backgroundColor: `rgb(${r},${g},${b})` }} />;
         })}
       </View>
-      <Text style={[typography.bodySmall, { color: colors.textMuted, fontSize: 11, marginLeft: 8 }]}>
+      <Text style={[typography.bodySmall, { color: colors.textMuted, fontSize: 13, marginLeft: 8 }]}>
         {max.toFixed(1)}°C
       </Text>
     </View>
@@ -449,8 +449,8 @@ function BarnMicToggle({ base, healthy }: { base: string | null; healthy: boolea
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
       <View style={{ flex: 1, marginRight: spacing.md }}>
-        <Text style={[typography.h2, { color: colors.textPrimary, fontSize: 15 }]}>Barn mic (ESP32-S3)</Text>
-        <Text style={[typography.bodySmall, { color: colors.textMuted, marginTop: 4, fontSize: 12 }]}>{sub}</Text>
+        <Text style={[typography.h2, { color: colors.textPrimary, fontSize: 16 }]}>Barn mic (ESP32-S3)</Text>
+        <Text style={[typography.bodySmall, { color: colors.textMuted, marginTop: 4, fontSize: 14 }]}>{sub}</Text>
       </View>
       <TouchableOpacity
         disabled={disabled}
@@ -680,8 +680,8 @@ function CameraSoundToggle({ base, cameraLive, audioEnabled, audioHintText }: { 
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
       <View style={{ flex: 1, marginRight: spacing.md }}>
-        <Text style={[typography.h2, { color: colors.textPrimary, fontSize: 15 }]}>Camera sound (Tapo)</Text>
-        <Text style={[typography.bodySmall, { color: colors.textMuted, marginTop: 4, fontSize: 12 }]}>{sub}</Text>
+        <Text style={[typography.h2, { color: colors.textPrimary, fontSize: 16 }]}>Camera sound (Tapo)</Text>
+        <Text style={[typography.bodySmall, { color: colors.textMuted, marginTop: 4, fontSize: 14 }]}>{sub}</Text>
       </View>
       <TouchableOpacity
         disabled={disabled}
@@ -915,7 +915,7 @@ export function LiveThermalPanel({ pi }: { pi: PiThermalSnapshot }) {
               {ambientView.badge}
             </Text>
           </View>
-          <Text style={[typography.bodySmall, { color: colors.textMuted, fontSize: 12 }]}>
+          <Text style={[typography.bodySmall, { color: colors.textMuted, fontSize: 14 }]}>
             {ambientView.ageLabel}
           </Text>
         </View>
@@ -941,7 +941,7 @@ export function LiveThermalPanel({ pi }: { pi: PiThermalSnapshot }) {
             <Text style={[typography.caption, { color: colors.textMuted, marginTop: 2 }]}>HUMIDITY</Text>
           </View>
         </View>
-        <Text style={[typography.bodySmall, { color: colors.textMuted, marginTop: spacing.sm, fontSize: 12 }]}>
+        <Text style={[typography.bodySmall, { color: colors.textMuted, marginTop: spacing.sm, fontSize: 14 }]}>
           {ambientView.summary}
         </Text>
       </View>
@@ -959,7 +959,7 @@ export function LiveThermalPanel({ pi }: { pi: PiThermalSnapshot }) {
           { backgroundColor: colors.surface, borderColor: colors.divider, borderRadius: radius.lg, padding: spacing.md },
         ]}
       >
-        <Text style={[typography.h2, { color: colors.textPrimary, fontSize: 15 }]}>
+        <Text style={[typography.h2, { color: colors.textPrimary, fontSize: 16 }]}>
           {esp.connected
             ? 'Streaming'
             : esp.socket
@@ -968,11 +968,11 @@ export function LiveThermalPanel({ pi }: { pi: PiThermalSnapshot }) {
                 : 'Socket open — waiting'
               : 'Disconnected'}
         </Text>
-        <Text style={[typography.bodySmall, { color: colors.textMuted, marginTop: spacing.sm, fontSize: 12 }]}>
+        <Text style={[typography.bodySmall, { color: colors.textMuted, marginTop: spacing.sm, fontSize: 14 }]}>
           {`${esp.rate ?? '—'} Hz · ${esp.channels ?? '—'} ch · peer ${esp.peer ?? '—'}`}
         </Text>
         {typeof esp.nonzeroPct === 'number' ? (
-          <Text style={[typography.bodySmall, { color: colors.textMuted, marginTop: 2, fontSize: 12 }]}>
+          <Text style={[typography.bodySmall, { color: colors.textMuted, marginTop: 2, fontSize: 14 }]}>
             {`signal ${Number(esp.nonzeroPct).toFixed(1)}% nonzero`}
           </Text>
         ) : null}
@@ -1044,11 +1044,11 @@ export function LiveThermalPanel({ pi }: { pi: PiThermalSnapshot }) {
             </Text>
           </View>
         )}
-        <Text style={[typography.bodySmall, { color: colors.textMuted, marginTop: spacing.sm, fontSize: 12 }]}>
+        <Text style={[typography.bodySmall, { color: colors.textMuted, marginTop: spacing.sm, fontSize: 14 }]}>
           {cctvState.showFrame ? cctvState.label : 'CCTV OFF'}
         </Text>
         {cctvState.showFrame ? (
-          <Text style={[typography.bodySmall, { color: colors.textMuted, marginTop: 2, fontSize: 12 }]}>
+          <Text style={[typography.bodySmall, { color: colors.textMuted, marginTop: 2, fontSize: 14 }]}>
             {cctvState.reason}
           </Text>
         ) : null}

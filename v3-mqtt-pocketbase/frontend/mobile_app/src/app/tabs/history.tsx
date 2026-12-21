@@ -2,7 +2,7 @@ import { FocusFade } from '../../components/primitives/FocusFade';
 import React, { memo, useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, View, Text, ScrollView, StyleSheet } from 'react-native';
 import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
-import { useTheme } from '../../theme';
+import { useTheme, readableSecondary, readableStatus } from '../../theme';
 import { SegmentedControl } from '../../components/primitives/SegmentedControl';
 import { HistoryLiveView } from '../../components/HistoryLiveView';
 import { EnvironmentalHistoryPanel } from '../../components/EnvironmentalHistoryPanel';
@@ -15,17 +15,16 @@ import {
 import { exportTelemetryCsv, shareData } from '../../utils/data-export';
 
 /**
- * History tab (lane B2).
+ * History tab.
  *
- * Hosts three sections behind `?section=history|live|prediction`. The old Live
- * screen moved in as the `live` section; its retired route redirects here. The
- * section is query-backed so a selection survives refresh and back/forward on
- * web and native.
+ * Hosts four sections behind `?section=history|live|alerts|prediction`. The old
+ * Live screen moved in as the `live` section; its retired route redirects here.
+ * The section is query-backed so a selection survives refresh and back/forward
+ * on web and native.
  *
- * Integration status: the Live section is fully wired. The History and
- * Prediction sections are explicit placeholders — their data contracts are
- * owned by the next lane (B3) and NOTHING here fabricates readings, charts or
- * forecasts. This screen is therefore not complete as a data feature.
+ * Integration status: History (environmental series), Live (thermal/mic) and
+ * Alerts are wired to real data. Prediction is an explicit placeholder — no
+ * forecast producer exists, and NOTHING here fabricates readings or forecasts.
  */
 function HistoryScreen() {
   const { colors, spacing, typography, radius } = useTheme();
@@ -33,6 +32,7 @@ function HistoryScreen() {
   const params = useLocalSearchParams<{ section?: string | string[] }>();
   const isFocused = useIsFocused();
   const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   const { section, source } = parseHistorySection(params.section);
 
@@ -46,12 +46,13 @@ function HistoryScreen() {
 
   const handleExportTelemetry = useCallback(async () => {
     setExporting(true);
+    setExportError(null);
     try {
       const csv = await exportTelemetryCsv();
       const date = new Date().toISOString().slice(0, 10);
       await shareData('PigPulse Telemetry', csv, `pigpulse-telemetry-${date}.csv`);
     } catch {
-      /* export failed */
+      setExportError("Couldn't export telemetry. Check your connection and try again.");
     }
     setExporting(false);
   }, []);
@@ -63,7 +64,7 @@ function HistoryScreen() {
           <View style={{ flex: 1 }}>
             <Text style={[typography.h1, { color: colors.textPrimary }]}>History</Text>
             <Text style={[typography.bodySmall, { color: colors.textSecondary, marginTop: 4 }]}>
-              Recorded trends, the live barn feed and environmental prediction.
+              Recorded trends, the live barn feed, alerts and environmental prediction.
             </Text>
           </View>
           {section === 'history' ? (
@@ -93,6 +94,29 @@ function HistoryScreen() {
             </Pressable>
           ) : null}
         </View>
+        {exportError ? (
+          <View
+            accessibilityRole="alert"
+            style={[
+              styles.exportError,
+              { backgroundColor: colors.alertSoft, borderRadius: radius.sm, marginTop: spacing.sm },
+            ]}
+          >
+            <Text style={[typography.bodySmall, { color: colors.alert, flex: 1, fontSize: 16 }]}>
+              {exportError}
+            </Text>
+            <Pressable
+              onPress={handleExportTelemetry}
+              accessibilityRole="button"
+              accessibilityLabel="Retry telemetry export"
+              style={styles.exportErrorBtn}
+            >
+              <Text style={[typography.body, { color: colors.alert, fontSize: 16, fontWeight: '700' }]}>
+                Retry
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
         <View style={{ marginTop: spacing.md }}>
           <SegmentedControl<HistorySection>
             options={[...HISTORY_SEGMENT_OPTIONS]}
@@ -171,7 +195,8 @@ type PendingPanelProps = {
 
 /** Honest placeholder for a section whose data contract is not wired yet. */
 function PendingPanel({ title, intro, items, footer }: PendingPanelProps) {
-  const { colors, spacing, typography, radius } = useTheme();
+  const theme = useTheme();
+  const { colors, spacing, typography, radius } = theme;
   return (
     <FocusFade>
     <View
@@ -187,7 +212,10 @@ function PendingPanel({ title, intro, items, footer }: PendingPanelProps) {
       <Text style={[typography.body, { color: colors.textSecondary, marginTop: spacing.sm }]}>{intro}</Text>
       <View style={{ marginTop: spacing.md, gap: spacing.xs }}>
         {items.map((item) => (
-          <Text key={item} style={[typography.bodySmall, { color: colors.textMuted }]}>
+          <Text
+            key={item}
+            style={[typography.bodySmall, { color: readableSecondary(theme), fontSize: 16, lineHeight: 22 }]}
+          >
             • {item}
           </Text>
         ))}
@@ -196,9 +224,10 @@ function PendingPanel({ title, intro, items, footer }: PendingPanelProps) {
         style={[
           typography.bodySmall,
           {
-            color: colors.watch,
+            color: readableStatus(theme, colors.watch),
             marginTop: spacing.md,
             fontWeight: '600',
+            fontSize: 16,
           },
         ]}
       >
@@ -218,6 +247,19 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     minHeight: 44,
     minWidth: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  exportError: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 6,
+    paddingLeft: 12,
+  },
+  exportErrorBtn: {
+    minHeight: 44,
+    minWidth: 44,
+    paddingHorizontal: 12,
     justifyContent: 'center',
     alignItems: 'center',
   },

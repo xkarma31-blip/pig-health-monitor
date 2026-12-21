@@ -29,7 +29,11 @@ const payload = pigWritePayload('  Sow 04  ', user);
 expectEq(payload.ownerId, 'user-123', 'owner id');
 expectEq(payload.name, 'Sow 04', 'trimmed name');
 expectEq(payload.healthStatus, 'NORMAL', 'default health');
-expectEq(Array.isArray(payload.tags), true, 'tags array');
+expectEq(
+  typeof payload.tags === 'object' && payload.tags !== null && !Array.isArray(payload.tags),
+  true,
+  'tags object (matches live pigs.tags schema)',
+);
 
 if (failures === 0) {
   // eslint-disable-next-line no-console

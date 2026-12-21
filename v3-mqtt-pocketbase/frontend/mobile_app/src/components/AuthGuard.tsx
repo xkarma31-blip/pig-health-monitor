@@ -69,7 +69,9 @@ export function AuthGuard({ children, fallback, requiredAuth = true, requireAdmi
               accessibilityRole="button"
               accessibilityLabel={requireAdmin ? 'Admin sign-in' : 'Sign in'}
               accessibilityHint="Opens the sign-in screen"
-              onPress={() => router.replace('/login')}
+              onPress={() =>
+                router.replace(requireAdmin ? '/login?role=admin' : '/login')
+              }
               style={[styles.button, { backgroundColor: colors.accent }]}
             >
               <Text style={[typography.body, { color: colors.onAccent, fontWeight: '600' }]}>
@@ -83,7 +85,7 @@ export function AuthGuard({ children, fallback, requiredAuth = true, requireAdmi
               accessibilityHint="Signs out of the current account and opens the sign-in screen"
               onPress={() => {
                 void logout();
-                router.replace('/login');
+                router.replace(requireAdmin ? '/login?role=admin' : '/login');
               }}
               style={[styles.button, { backgroundColor: colors.accent }]}
             >

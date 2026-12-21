@@ -365,6 +365,10 @@ function AlertsScreen() {
   const [notifPermission, setNotifPermission] = useState<'unknown' | 'granted' | 'denied'>('unknown');
   const lastAlertId = useRef<string | null>(null);
   const [detail, setDetail] = useState<Record<string, unknown> | null>(null);
+  /** True when the live read failed but cached rows are on screen. */
+  const [liveError, setLiveError] = useState(false);
+  /** Inline feedback for acknowledge / load-more / export failures. */
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // Filter state
   const [severityFilter, setSeverityFilter] = useState<SeverityFilter>('all');
@@ -373,9 +377,13 @@ function AlertsScreen() {
   const [dateFilter, setDateFilter] = useState<DateFilter>('all');
   const [filtersOpen, setFiltersOpen] = useState(false);
 
-  // Pagination state
+  // Pagination state. `pagedEvents` holds rows fetched by "Load more" for the
+  // filter key it was loaded under — a filter change discards them instead of
+  // continuing to page 4 of a different query.
   const [page, setPage] = useState(1);
-  const [totalItems, setTotalItems] = useState(0);
+  const [pagedKey, setPagedKey] = useState<string | undefined>(undefined);
+  const [pagedEvents, setPagedEvents] = useState<EventItem[]>([]);
+  const [totalState, setTotalState] = useState<{ key: string; value: number | null } | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const perPage = 50;
 
@@ -417,25 +425,30 @@ function AlertsScreen() {
     }
   }, [events, state]);
 
-  // Build PocketBase filter string from active filters
+  // Build PocketBase filter string from active filters.
+  // Severity is stored mixed-case in the live collection (`warning` lowercase
+  // from the bridge, `CRITICAL` uppercase from older writers). PocketBase `=`
+  // is case-sensitive and `~` is not, so `~` with a lowercased token matches
+  // both instead of returning zero rows for WARNING.
   const pbFilter = useMemo(() => {
     const parts: string[] = [];
-    if (severityFilter !== 'all') parts.push(`severity='${severityFilter}'`);
+    if (severityFilter !== 'all') parts.push(`severity~'${severityFilter.toLowerCase()}'`);
     if (statusFilter === 'active') parts.push(`resolved=false`);
     if (statusFilter === 'resolved') parts.push(`resolved=true`);
     const cutoff = dateFilterToEpoch(dateFilter);
     if (cutoff > 0) parts.push(`timestamp>=${Math.floor(cutoff)}`);
     return parts.length > 0 ? parts.join(' && ') : undefined;
   }, [severityFilter, statusFilter, dateFilter]);
+  const pagingKey = pbFilter ?? '';
 
   // Data subscription
   useEffect(() => {
     let mounted = true;
+    let liveArrived = false;
 
-    // Hydrate from cache
+    // Hydrate from cache — never overwrite a live response that already landed.
     void cacheGet<Record<string, unknown>[]>('alerts').then((hit) => {
-      if (!mounted) return;
-      setState('loading');
+      if (!mounted || liveArrived) return;
       if (!hit || !Array.isArray(hit.v)) return;
       setEvents(hit.v.map((r, i) => toEvent(String(r.id ?? i), r)));
       setState('ready');
@@ -445,12 +458,15 @@ function AlertsScreen() {
     const unsub = subscribeAlerts(
       (records) => {
         if (!mounted) return;
+        liveArrived = true;
+        setLiveError(false);
         setEvents(records.map((r, i) => toEvent(String(r.id ?? i), r)));
         setState('ready');
         void cacheSet('alerts', records);
       },
       () => {
         if (!mounted) return;
+        setLiveError(true);
         setState((s) => (s === 'ready' ? s : 'error'));
       },
     );
@@ -460,22 +476,36 @@ function AlertsScreen() {
     };
   }, [reloadKey]);
 
-  // Fetch total count and filtered data from PB
+  // Fetch the exact server-filtered total (one row per request). A failure
+  // leaves the total unknown instead of showing a stale count for a new filter.
   useEffect(() => {
     let alive = true;
     pbList('alerts', { sort: '-timestamp', perPage: 1, filter: pbFilter })
       .then((result) => {
-        if (alive) setTotalItems(result.totalItems);
+        if (alive) setTotalState({ key: pagingKey, value: result.totalItems });
       })
-      .catch(() => {});
+      .catch(() => {
+        if (alive) setTotalState({ key: pagingKey, value: null });
+      });
     return () => {
       alive = false;
     };
-  }, [pbFilter, events]);
+  }, [pbFilter, pagingKey, reloadKey]);
+
+  const totalItems = totalState && totalState.key === pagingKey ? totalState.value : null;
+
+  // Merge live rows with rows fetched by "Load more" for the CURRENT filter.
+  const allEvents = useMemo(() => {
+    const extra = pagedKey === pagingKey ? pagedEvents : [];
+    if (extra.length === 0) return events;
+    const ids = new Set(events.map((e) => e.id));
+    const unique = extra.filter((e) => !ids.has(e.id));
+    return unique.length ? [...events, ...unique] : events;
+  }, [events, pagedEvents, pagedKey, pagingKey]);
 
   // Client-side filtering (kind filter + text search applied on fetched data)
   const filtered = useMemo(() => {
-    let result = events;
+    let result = allEvents;
 
     // Server-side filters already applied via subscription, but we re-filter
     // client-side for immediate responsiveness since the subscription may lag.
@@ -505,14 +535,39 @@ function AlertsScreen() {
     }
 
     return result;
-  }, [query, events, severityFilter, kindFilter, statusFilter, dateFilter]);
+  }, [query, allEvents, severityFilter, kindFilter, statusFilter, dateFilter]);
 
-  // Load more handler
+  // How many loaded rows match the SERVER filters — used for the honest
+  // "Showing X of Y" line and for the Load more remainder.
+  const serverMatched = useMemo(() => {
+    let result = allEvents;
+    if (severityFilter !== 'all') {
+      result = result.filter((e) => e.severityToken.toUpperCase() === severityFilter);
+    }
+    if (statusFilter === 'active') result = result.filter((e) => !e.resolved);
+    else if (statusFilter === 'resolved') result = result.filter((e) => e.resolved);
+    if (dateFilter !== 'all') {
+      const cutoff = dateFilterToEpoch(dateFilter) * 1000;
+      result = result.filter((e) => {
+        const ts = telemetryTime(e.raw.timestamp ?? e.raw.ts);
+        return Number.isFinite(ts) && ts >= cutoff;
+      });
+    }
+    return result.length;
+  }, [allEvents, severityFilter, statusFilter, dateFilter]);
+
+  // Load more handler. With an active server filter the first click loads
+  // page 1 of that filtered query (the live subscription is unfiltered), so
+  // rows 11–50 of a filtered result set are never skipped.
   const handleLoadMore = useCallback(async () => {
     if (loadingMore) return;
     setLoadingMore(true);
     try {
-      const nextPage = page + 1;
+      // When the filter changed, start from the first page of the new query
+      // (unfiltered live rows already cover page 1 of the unfiltered list).
+      const sameKey = pagedKey === pagingKey;
+      const effectivePage = sameKey ? page : pbFilter ? 0 : 1;
+      const nextPage = effectivePage + 1;
       const result = await pbList('alerts', {
         sort: '-timestamp',
         perPage,
@@ -522,24 +577,27 @@ function AlertsScreen() {
       const newEvents = result.items.map((r, i) =>
         toEvent(String(r.id ?? `p${nextPage}-${i}`), r),
       );
-      setEvents((prev) => {
-        const ids = new Set(prev.map((e) => e.id));
-        const unique = newEvents.filter((e) => !ids.has(e.id));
-        return [...prev, ...unique];
+      setPagedEvents((prev) => {
+        const base = pagedKey === pagingKey ? prev : [];
+        const ids = new Set(base.map((e) => e.id));
+        return [...base, ...newEvents.filter((e) => !ids.has(e.id))];
       });
+      setPagedKey(pagingKey);
       setPage(nextPage);
-      setTotalItems(result.totalItems);
+      setTotalState({ key: pagingKey, value: result.totalItems });
+      setActionError(null);
     } catch {
-      /* silently fail — user can try again */
+      setActionError("Couldn't load more alerts. Check your connection and try again.");
     }
     setLoadingMore(false);
-  }, [page, loadingMore, pbFilter]);
+  }, [page, loadingMore, pbFilter, pagedKey, pagingKey]);
 
   // Resolve/acknowledge an alert
   const handleResolve = useCallback(
     async (alertId: string) => {
       if (resolving) return;
       setResolving(alertId);
+      setActionError(null);
       try {
         await pbUpdate('alerts', alertId, {
           resolved: true,
@@ -551,8 +609,13 @@ function AlertsScreen() {
             e.id === alertId ? { ...e, resolved: true, raw: { ...e.raw, resolved: true } } : e,
           ),
         );
+        setPagedEvents((prev) =>
+          prev.map((e) =>
+            e.id === alertId ? { ...e, resolved: true, raw: { ...e.raw, resolved: true } } : e,
+          ),
+        );
       } catch {
-        /* update failed — user can retry */
+        setActionError("Couldn't acknowledge the alert. Check your connection and try again.");
       }
       setResolving(null);
     },
@@ -562,41 +625,46 @@ function AlertsScreen() {
   // Export handlers
   const handleExportCsv = useCallback(async () => {
     setExporting('csv');
+    setActionError(null);
     try {
       const csv = await exportAlertsCsv(pbFilter);
       const date = new Date().toISOString().slice(0, 10);
       await shareData('PigPulse Alerts', csv, `pigpulse-alerts-${date}.csv`);
     } catch {
-      /* export failed */
+      setActionError("Couldn't export alerts. Check your connection and try again.");
     }
     setExporting(null);
   }, [pbFilter]);
 
   const handleExportReport = useCallback(async () => {
     setExporting('report');
+    setActionError(null);
     try {
       const report = await generateSummaryReport();
       await shareData('PigPulse Report', report, 'pigpulse-report.txt');
     } catch {
-      /* report failed */
+      setActionError("Couldn't generate the summary report. Check your connection and try again.");
     }
     setExporting(null);
   }, []);
 
   const contentMax = tier === 'expanded' ? 880 : tier === 'medium' ? 720 : undefined;
-  const remaining = Math.max(0, totalItems - filtered.length);
+  const remaining = totalItems === null ? null : Math.max(0, totalItems - serverMatched);
+  const hasClientNarrowing = kindFilter !== 'all' || query.trim().length > 0;
 
   const severityChips = useMemo(() => {
-    const open = events.filter((e) => !e.resolved);
+    const open = allEvents.filter((e) => !e.resolved);
     const crit = open.filter((e) => e.status === 'alert').length;
     const warn = open.filter((e) => e.status === 'watch').length;
-    const info = open.filter((e) => e.status === 'info').length;
+    // Unrecognised severities stay visible in the list but are not silently
+    // counted as "info" here.
+    const info = open.filter((e) => e.status === 'info' && e.severityRecognized).length;
     return [
       { key: 'crit', label: 'critical', count: crit, status: 'critical' as Status },
       { key: 'warn', label: 'warning', count: warn, status: 'watch' as Status },
       { key: 'info', label: 'info', count: info, status: 'info' as Status },
     ].filter((c) => c.count > 0);
-  }, [events]);
+  }, [allEvents]);
 
   return (
     <FocusFade>
@@ -692,6 +760,86 @@ function AlertsScreen() {
             >
               Enable notifications
             </ActionButton>
+          </View>
+        ) : null}
+
+        {/* Live read failed but cached rows are on screen — say so. */}
+        {state === 'ready' && liveError ? (
+          <View
+            accessibilityRole="alert"
+            style={[
+              styles.noticeBar,
+              {
+                backgroundColor: colors.watchSoft,
+                borderRadius: radius.md,
+                marginTop: spacing.sm,
+                paddingLeft: spacing.md,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                typography.bodySmall,
+                { color: readableStatus(theme, colors.watch), flex: 1, fontSize: 16 },
+              ]}
+            >
+              Live alerts unavailable — showing the last cached list.
+            </Text>
+            <Pressable
+              onPress={() => setReloadKey((k) => k + 1)}
+              accessibilityRole="button"
+              accessibilityLabel="Retry loading live alerts"
+              style={styles.noticeBtn}
+            >
+              <Text
+                style={[
+                  typography.body,
+                  { color: readableStatus(theme, colors.watch), fontSize: 16, fontWeight: '700' },
+                ]}
+              >
+                Retry
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
+
+        {/* Action failure feedback (acknowledge / load more / export). */}
+        {actionError ? (
+          <View
+            accessibilityRole="alert"
+            style={[
+              styles.noticeBar,
+              {
+                backgroundColor: colors.alertSoft,
+                borderRadius: radius.md,
+                marginTop: spacing.sm,
+                paddingLeft: spacing.md,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                typography.bodySmall,
+                { color: readableStatus(theme, colors.alert), flex: 1, fontSize: 16 },
+              ]}
+            >
+              {actionError}
+            </Text>
+            <Pressable
+              onPress={() => setActionError(null)}
+              accessibilityRole="button"
+              accessibilityLabel="Dismiss error message"
+              style={styles.noticeBtn}
+            >
+              <Text
+                style={[
+                  typography.body,
+                  { color: readableStatus(theme, colors.alert), fontSize: 16, fontWeight: '700' },
+                ]}
+              >
+                Dismiss
+              </Text>
+            </Pressable>
           </View>
         ) : null}
 
@@ -855,7 +1003,7 @@ function AlertsScreen() {
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: spacing.sm }}>
                   {([
                     ['all', 'All'],
-                    ['today', 'Today'],
+                    ['today', 'Last 24h'],
                     ['7d', '7 Days'],
                     ['30d', '30 Days'],
                   ] as [DateFilter, string][]).map(([v, label]) => (
@@ -908,7 +1056,11 @@ function AlertsScreen() {
               },
             ]}
           >
-            Showing {filtered.length} of {totalItems} alerts
+            {totalItems === null
+              ? `Showing ${filtered.length} loaded alert${filtered.length === 1 ? '' : 's'}`
+              : hasClientNarrowing
+                ? `Showing ${filtered.length} matching of ${serverMatched} loaded · ${totalItems} total for these filters`
+                : `Showing ${filtered.length} of ${totalItems} alerts`}
           </Text>
         ) : null}
 
@@ -964,12 +1116,16 @@ function AlertsScreen() {
               />
             )}
             ListFooterComponent={
-              remaining > 0 ? (
+              (remaining === null || remaining > 0) ? (
                 <Pressable
                   onPress={handleLoadMore}
                   disabled={loadingMore}
                   accessibilityRole="button"
-                  accessibilityLabel={`Load more alerts, ${remaining} remaining`}
+                  accessibilityLabel={
+                    remaining === null
+                      ? 'Load more alerts'
+                      : `Load more alerts, ${remaining} remaining`
+                  }
                   style={[
                     styles.loadMoreBtn,
                     {
@@ -988,7 +1144,7 @@ function AlertsScreen() {
                         { color: colors.accent, fontSize: 16, fontWeight: '600' },
                       ]}
                     >
-                      Load More ({remaining} remaining)
+                      Load More{remaining !== null ? ` (${remaining} remaining)` : ''}
                     </Text>
                   )}
                 </Pressable>
@@ -1063,6 +1219,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: 44,
+  },
+  noticeBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 6,
+    marginBottom: 2,
+  },
+  noticeBtn: {
+    minHeight: 44,
+    minWidth: 44,
+    paddingHorizontal: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
 });
 

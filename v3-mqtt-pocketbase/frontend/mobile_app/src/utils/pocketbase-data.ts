@@ -71,16 +71,26 @@ function toLiveSensor(device: Record<string, unknown>): LiveSensorReading & { fi
  * subscribeRoster — live roster from the `pigs` collection.
  * Emits the full list on subscribe + on any realtime change.
  */
-export function subscribeRoster(callback: (roster: Record<string, unknown>[]) => void) {
+export function subscribeRoster(
+  callback: (roster: Record<string, unknown>[]) => void,
+  onError?: (error: unknown) => void
+) {
   let cancelled = false;
+  // Same monotonic generation guard as subscribeAlerts: a superseded read
+  // (success or failure) must never overwrite a newer result.
+  let generation = 0;
 
   const emit = () => {
+    const request = ++generation;
     pbList('pigs', { sort: '-created', perPage: 200 })
       .then(({ items }) => {
-        if (!cancelled) callback(items);
+        if (cancelled || request !== generation) return;
+        callback(items);
       })
-      .catch(() => {
-        if (!cancelled) callback([]);
+      .catch((error) => {
+        if (cancelled || request !== generation) return;
+        if (onError) onError(error);
+        else callback([]);
       });
   };
 
@@ -243,7 +253,7 @@ export function subscribeTelemetry(
 
   emit();
   const unsub = pbSubscribeRealtime('telemetry', (e) => {
-    if (!cancelled && (e.record as any).deviceId === deviceId) emit();
+    if (!cancelled && (e.record as Record<string, unknown>).deviceId === deviceId) emit();
   });
   return () => {
     cancelled = true;

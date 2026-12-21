@@ -169,7 +169,7 @@ export function SidebarNav({ collapsed, onToggle, unreadEvents = 0 }: SidebarNav
 
       <View style={{ flex: 1 }} />
       {!collapsed ? (
-        <Text style={[styles.version, { color: colors.textMuted, paddingHorizontal: spacing.sm }]}>
+        <Text style={[styles.version, { color: colors.textMuted, paddingHorizontal: spacing.sm, fontSize: 14 }]}>
           Pigpulse · v{APP_VERSION}
         </Text>
       ) : null}

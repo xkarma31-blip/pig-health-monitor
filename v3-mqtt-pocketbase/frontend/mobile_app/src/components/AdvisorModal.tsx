@@ -338,7 +338,7 @@ export default function AdvisorModal({ visible, onClose }: { visible: boolean; o
               accessibilityRole="button"
               accessibilityLabel="Close advisor"
             >
-              <Text style={[styles.closeBtnText, { color: colors.textMuted }]}>✕</Text>
+              <Text style={[styles.closeBtnText, { color: colors.textMuted, fontSize: 16 }]}>✕</Text>
             </TouchableOpacity>
           </View>
 
@@ -368,7 +368,7 @@ export default function AdvisorModal({ visible, onClose }: { visible: boolean; o
                 <Text style={[styles.advisorLabel, { color: colors.accent }]}>🐷 PigPulse</Text>
                 <View style={styles.typingDots}>
                   <ActivityIndicator color={colors.accent} size="small" />
-                  <Text style={[styles.typingText, { color: colors.textMuted }]}>Analyzing...</Text>
+                  <Text style={[styles.typingText, { color: colors.textMuted, fontSize: 16 }]}>Analyzing...</Text>
                 </View>
               </View>
             )}

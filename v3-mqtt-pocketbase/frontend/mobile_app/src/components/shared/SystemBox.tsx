@@ -23,7 +23,7 @@ export function SystemBox({ title, path, description }: SystemBoxProps) {
       accessibilityLabel={`${title}: ${path}`}
       accessibilityHint={description}
     >
-      <Text style={{ color: colors.textMuted, fontSize: 12, textTransform: 'uppercase', marginBottom: 4, fontWeight: '600' }}>
+      <Text style={{ color: colors.textMuted, fontSize: 14, textTransform: 'uppercase', marginBottom: 4, fontWeight: '600' }}>
         {title}
       </Text>
       <Text style={{ color: colors.accent, fontFamily: 'monospace', fontSize: 12 }}>{path}</Text>

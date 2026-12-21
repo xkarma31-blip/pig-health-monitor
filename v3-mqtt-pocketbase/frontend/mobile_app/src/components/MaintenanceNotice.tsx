@@ -109,7 +109,7 @@ export function MaintenanceNotice({ fault, diagnostics }: MaintenanceNoticeProps
       <Text
         style={[
           typography.bodySmall,
-          { color: colors.textMuted, fontSize: 16, marginTop: spacing.sm, lineHeight: 21 },
+          { color: colors.textMuted, fontSize: 16, marginTop: spacing.sm, lineHeight: 23 },
         ]}
       >
         This is a fault on the box (hardware, wiring or software) — not something

@@ -1,14 +1,14 @@
 /**
  * PigPulse v3 — PocketBase auth (self-hosted, NO Firebase)
  *
- * Two roles:
- *   - admin    → signs in via /api/admins/auth-with-password
- *                sees MOCK data & files (like the legacy versions), for demo/review
- *   - end-user → signs in via /api/collections/users/auth-with-password
- *                sees LIVE herd data from the MQTT→PocketBase pipeline
+ * Two roles (both read the same live MQTT→PocketBase data):
+ *   - admin    → signs in via /api/admins/auth-with-password; technician
+ *                dashboard (/web/*: devices, alerts, analytics, roster review)
+ *   - end-user → signs in via /api/collections/users/auth-with-password;
+ *                mobile tabs + herd enrollment (owns created pig records)
  *
- * Module-level listener pattern matches the old utils/auth.ts surface so all
- * existing importers (tabs screens, web dashboard, AdvisorModal) work unchanged.
+ * Auth state is shared through module-level listeners (`subscribeAuth`) so
+ * hooks/screens update immediately on login/logout and across browser tabs.
  */
 
 import { Platform } from 'react-native';
@@ -33,6 +33,14 @@ const listeners: Set<() => void> = new Set();
 
 function notify() {
   listeners.forEach((l) => l());
+}
+
+/** Subscribe to auth state changes (login, logout, rehydrate, cross-tab sync). */
+export function subscribeAuth(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
 }
 
 function persist(user: PBAuthUser) {
@@ -130,7 +138,7 @@ export async function loginWithEmail(email: string, password: string): Promise<P
   });
 }
 
-/** Admin sign-in (mock data & files role, legacy-style demo). */
+/** Admin sign-in (technician dashboard role). */
 export async function loginAdmin(identity: string, password: string): Promise<PBAuthUser> {
   return authRequest('/api/admins/auth-with-password', {
     identity: identity.trim(),
@@ -147,6 +155,30 @@ export const setAuthUser = async (user: PBAuthUser) => {
 };
 
 export const getAuthUser = () => currentUser;
+
+// Cross-tab sync on web: adopt the session another tab wrote WITHOUT writing
+// back (writing here would bounce storage events between tabs forever).
+function syncFromStorage() {
+  if (Platform.OS !== 'web' || typeof localStorage === 'undefined') return;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    const next = raw ? (JSON.parse(raw) as PBAuthUser) : null;
+    const same =
+      (next?.id ?? null) === (currentUser?.id ?? null) &&
+      (next?.token ?? null) === (currentUser?.token ?? null);
+    if (!same) {
+      currentUser = next;
+      notify();
+    }
+  } catch {
+    /* ignore malformed cross-tab payloads */
+  }
+}
+if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('storage', (event: StorageEvent) => {
+    if (event.key === STORAGE_KEY || event.key === null) syncFromStorage();
+  });
+}
 
 /** React hook — returns user (or null). Matches utils/auth.ts shape. */
 export function useAuth() {

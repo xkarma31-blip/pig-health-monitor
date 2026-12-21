@@ -8,7 +8,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, ScrollView, Text, View, StyleSheet } from 'react-native';
-import { useTheme } from '../theme';
+import { useTheme, readableSecondary } from '../theme';
 import { pbList } from '../utils/pocketbase';
 import { cacheGet, cacheSet } from '../utils/storage-cache';
 import {
@@ -61,14 +61,17 @@ const FIELD_LABEL: Record<EnvironmentalField, string> = {
 };
 
 export function EnvironmentalHistoryPanel() {
-  const { colors, spacing, radius, typography } = useTheme();
+  const theme = useTheme();
+  const { colors, spacing, radius, typography } = theme;
   const [field, setField] = useState<EnvironmentalField>('ambient');
   const [period, setPeriod] = useState<PeriodKey>('24h');
   const [state, setState] = useState<LoadState>('loading');
   const [series, setSeries] = useState<EnvironmentalSeries | null>(null);
   const [buckets, setBuckets] = useState<BucketAggregate | null>(null);
   const [now, setNow] = useState(() => Date.now());
-  const [reloadKey] = useState(0);
+  const [reloadKey, setReloadKey] = useState(0);
+  /** Live read failed; the shown values are the on-phone cache. */
+  const [liveFailed, setLiveFailed] = useState(false);
 
   const spec = ENVIRONMENTAL_FIELDS[field];
   const sourceOptions = spec.sources;
@@ -87,7 +90,7 @@ export function EnvironmentalHistoryPanel() {
    * calls setState, so the effect can apply the result in a callback without a
    * cascading render.
    */
-  const load = useCallback(async () => {
+  const load = useCallback(async (onCached?: (c: { normalized: EnvironmentalSeries; aggregated: BucketAggregate; at: number }) => void) => {
     const end = Date.now();
     const start = end - (PERIODS.find((p) => p.key === period)?.ms ?? PERIODS[0].ms);
 
@@ -123,6 +126,9 @@ export function EnvironmentalHistoryPanel() {
     const cacheKey = `telemetry-history:${activeSource}:${field}:${period}`;
     const hit = await cacheGet<Record<string, unknown>[]>(cacheKey);
     const cached = hit && Array.isArray(hit.v) ? compute(hit.v) : null;
+    // Paint the cache before the network round-trip, so offline opens show the
+    // last known series immediately (clearly marked as cached below).
+    if (cached && onCached) onCached(cached);
     try {
       const filters = historyBucketFilters(activeSource, field, start, end, HISTORY_BUCKETS);
       const items: Record<string, unknown>[] = [];
@@ -151,20 +157,24 @@ export function EnvironmentalHistoryPanel() {
     let cancelled = false;
     // The result is applied in a callback, so no setState runs synchronously
     // in the effect body.
-    void load().then((r) => {
+    void load((cached) => {
+      if (cancelled) return;
+      setSeries(cached.normalized);
+      setBuckets(cached.aggregated);
+      setNow(cached.at);
+      setState('ready');
+    }).then((r) => {
       if (cancelled || !r) return;
-      if (r.cached) {
-        setSeries(r.cached.normalized);
-        setBuckets(r.cached.aggregated);
-        setNow(r.cached.at);
-        setState('ready');
-      }
       if (r.live) {
         setSeries(r.live.normalized);
         setBuckets(r.live.aggregated);
         setNow(r.live.at);
         setState('ready');
-      } else if (!r.cached) {
+        setLiveFailed(false);
+      } else if (r.cached) {
+        // Cached rows stay usable, but never pass for live data.
+        setLiveFailed(true);
+      } else {
         setState('error');
       }
     });
@@ -235,24 +245,69 @@ export function EnvironmentalHistoryPanel() {
       </Text>
 
       <View style={styles.row}>
-        {sourceOptions.map((s) => chip(s.source, s.source === activeSource, () => setSource(s.source), `src-${s.source}`))}
+        {sourceOptions.map((s) =>
+          chip(s.source, s.source === activeSource, () => {
+            setState('loading');
+            setSource(s.source);
+          }, `src-${s.source}`),
+        )}
       </View>
       <View style={[styles.row, { marginTop: spacing.xs }]}>
-        {chip('Ambient', field === 'ambient', () => setField('ambient'), 'f-ambient')}
-        {chip('Humidity', field === 'humidity', () => setField('humidity'), 'f-humidity')}
+        {chip('Ambient', field === 'ambient', () => {
+          setState('loading');
+          setField('ambient');
+        }, 'f-ambient')}
+        {chip('Humidity', field === 'humidity', () => {
+          setState('loading');
+          setField('humidity');
+        }, 'f-humidity')}
       </View>
       <View style={[styles.row, { marginTop: spacing.xs }]}>
-        {PERIODS.map((p) => chip(p.label, p.key === period, () => setPeriod(p.key), `p-${p.key}`))}
+        {PERIODS.map((p) =>
+          chip(p.label, p.key === period, () => {
+            setState('loading');
+            setPeriod(p.key);
+          }, `p-${p.key}`),
+        )}
       </View>
+
+      {liveFailed && state === 'ready' ? (
+        <View
+          accessibilityRole="alert"
+          style={[styles.cachedNotice, { backgroundColor: colors.watchSoft, borderRadius: radius.md, marginTop: spacing.md }]}
+        >
+          <Text style={[typography.bodySmall, { color: colors.textPrimary, flex: 1, fontSize: 16 }]}>
+            Live read failed — showing cached readings from {timeLabel(now)}.
+          </Text>
+          <Text
+            onPress={() => setReloadKey((k) => k + 1)}
+            accessibilityRole="button"
+            accessibilityLabel="Retry loading environmental history"
+            style={[typography.body, { color: colors.textPrimary, fontSize: 16, fontWeight: '700', paddingHorizontal: 16, paddingVertical: 12 }]}
+          >
+            Retry
+          </Text>
+        </View>
+      ) : null}
 
       {state === 'loading' ? (
         <View style={{ marginTop: spacing.lg }}>
           <ActivityIndicator color={colors.accent} />
         </View>
       ) : state === 'error' ? (
-        <Text style={[typography.body, { color: colors.alert, marginTop: spacing.lg, fontSize: 16 }]}>
-          Couldn't load environmental history. Check the connection and try again.
-        </Text>
+        <View style={{ marginTop: spacing.lg, alignItems: 'flex-start' }}>
+          <Text style={[typography.body, { color: colors.alert, fontSize: 16 }]}>
+            Couldn't load environmental history. Check the connection and try again.
+          </Text>
+          <Text
+            onPress={() => setReloadKey((k) => k + 1)}
+            accessibilityRole="button"
+            accessibilityLabel="Retry loading environmental history"
+            style={[typography.body, { color: colors.accent, fontSize: 16, fontWeight: '700', marginTop: spacing.md, paddingVertical: 12, minHeight: 44 }]}
+          >
+            Retry
+          </Text>
+        </View>
       ) : (
         <>
           <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.divider, borderRadius: radius.md, marginTop: spacing.md }]}>
@@ -261,7 +316,7 @@ export function EnvironmentalHistoryPanel() {
               {readiness ? readiness.status.replace(/-/g, ' ') : '—'}
               {readiness && 'reason' in readiness ? ` — ${readiness.reason}` : ''}
             </Text>
-            <Text style={[typography.bodySmall, { color: colors.textMuted, marginTop: spacing.xs, fontSize: 16 }]}>
+            <Text style={[typography.bodySmall, { color: readableSecondary(theme), marginTop: spacing.xs, fontSize: 16 }]}>
               {series ? `${series.coverage.valid} valid of ${series.coverage.accepted} accepted (${series.coverage.rows} rows)` : '—'}
             </Text>
           </View>
@@ -271,14 +326,14 @@ export function EnvironmentalHistoryPanel() {
             {buckets && buckets.buckets.length > 0 ? (
               buckets.buckets.map((b) => (
                 <View key={b.start} style={styles.bucketRow}>
-                  <Text style={[typography.bodySmall, { color: colors.textMuted, fontSize: 16 }]}>{timeLabel(b.start)}</Text>
-                  <Text style={[typography.bodySmall, { color: b.mean === null ? colors.textMuted : colors.textPrimary, fontSize: 16 }]}>
+                  <Text style={[typography.bodySmall, { color: readableSecondary(theme), fontSize: 16 }]}>{timeLabel(b.start)}</Text>
+                  <Text style={[typography.bodySmall, { color: b.mean === null ? readableSecondary(theme) : colors.textPrimary, fontSize: 16 }]}>
                     {b.mean === null ? 'gap' : `${fmt(b.mean)} ${spec.unit}`}
                   </Text>
                 </View>
               ))
             ) : (
-              <Text style={[typography.bodySmall, { color: colors.textMuted, fontSize: 16 }]}>No samples in this window.</Text>
+              <Text style={[typography.bodySmall, { color: readableSecondary(theme), fontSize: 16 }]}>No samples in this window.</Text>
             )}
           </View>
 
@@ -299,4 +354,5 @@ const styles = StyleSheet.create({
   chip: { paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1, minHeight: 44, justifyContent: 'center' },
   card: { padding: 16, borderWidth: StyleSheet.hairlineWidth },
   bucketRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6 },
+  cachedNotice: { flexDirection: 'row', alignItems: 'center', paddingLeft: 12 },
 });

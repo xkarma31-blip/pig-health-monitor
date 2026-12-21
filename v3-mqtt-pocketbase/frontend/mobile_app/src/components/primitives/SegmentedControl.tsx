@@ -108,6 +108,7 @@ export function SegmentedControl<T extends string>({ options, value, onChange }:
                 {
                   fontWeight: isActive ? '600' : '500',
                   color: isActive ? colors.textPrimary : readableSecondary(theme),
+                  fontSize: 16,
                 },
               ]}
               numberOfLines={1}
